@@ -29,6 +29,11 @@ class AiSupportImpl implements PolicyFactory.AiSupport {
     }
 
     @Override
+    public ActionPolicy goalPolicy(AiUsage usage, UUID evaluationId, UUID runId, boolean external) {
+        return new GoalPolicy(gateway, props, usage, evaluationId, runId, external);
+    }
+
+    @Override
     public PageReflector reflector(AiUsage usage, UUID evaluationId, UUID runId) {
         return new AiReflector(gateway, props, usage, evaluationId, runId);
     }

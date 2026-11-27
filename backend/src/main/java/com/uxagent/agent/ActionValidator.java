@@ -110,6 +110,41 @@ public final class ActionValidator {
         return Optional.empty();
     }
 
+    /** Controls whose activation could have real consequences on a live site. Never activated on external targets. */
+    static final Pattern IRREVERSIBLE = Pattern.compile(
+            "(?i)\\b(place (your |my )?order|buy now|pay( now)?|purchase|complete (purchase|order|payment)|confirm (order|payment|purchase)"
+                    + "|submit (order|payment)|delete|remove (account|all|item)|close (my )?account|deactivate|unsubscribe|transfer|send money"
+                    + "|donate|subscribe|sign up|register|log ?out|sign ?out)\\b");
+    static final Pattern SENSITIVE_FIELD = Pattern.compile("(?i)(password|passcode|pin\\b|card|cvv|cvc|iban|account number|sort code|ssn|social security|passport)");
+
+    /**
+     * Extra rules for tester-entered (external, real) websites: no irreversible actions, no passwords or payment data,
+     * no file inputs. Applied on top of {@link #validate}.
+     */
+    public static Optional<String> externalRestrictions(Action a, PageObservation obs) {
+        if (a.ref() == null) {
+            return Optional.empty();
+        }
+        Element el = obs.element(a.ref()).orElse(null);
+        if (el == null) {
+            return Optional.empty();
+        }
+        String hay = String.join(" ", el.name() == null ? "" : el.name(), el.text() == null ? "" : el.text());
+        if ((a.type() == Action.Type.CLICK || a.type() == Action.Type.PRESS_KEY) && IRREVERSIBLE.matcher(hay).find()) {
+            return Optional.of("\"" + el.name() + "\" could trigger a real action on a live site (order, payment, deletion, sign-up or sign-out) and is never activated");
+        }
+        if (a.type() == Action.Type.FILL || a.type() == Action.Type.SELECT) {
+            String field = String.join(" ", el.matchText(), el.type() == null ? "" : el.type());
+            if ("password".equals(el.type()) || SENSITIVE_FIELD.matcher(field).find()) {
+                return Optional.of("Passwords and payment or identity fields are never filled on external sites");
+            }
+        }
+        if ("file".equals(el.type())) {
+            return Optional.of("File uploads are not allowed");
+        }
+        return Optional.empty();
+    }
+
     static boolean needsRef(Action.Type t) {
         return t == Action.Type.CLICK || t == Action.Type.FILL || t == Action.Type.SELECT || t == Action.Type.CHECK
                 || t == Action.Type.FOCUS_NEXT_UNTIL;

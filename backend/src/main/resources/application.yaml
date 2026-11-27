@@ -10,6 +10,10 @@ spring:
   threads:
     virtual:
       enabled: false
+  jackson:
+    deserialization:
+      # Omitted numbers/booleans in API bodies mean 0/false; validation rejects values that matter.
+      fail-on-null-for-primitives: false
   ai:
     # Spring AI defaults to 10 attempts with exponential backoff, which would silently burn free-tier quota and
     # outlive our call timeout. ModelGateway owns retries (at most one repair call), budgets and timeouts.
@@ -28,6 +32,15 @@ server:
   port: ${SERVER_PORT:8080}
   error:
     include-message: always
+    include-stacktrace: never
+  servlet:
+    session:
+      timeout: ${SESSION_TIMEOUT:8h}
+      cookie:
+        http-only: true
+        same-site: lax
+        # Set SESSION_COOKIE_SECURE=true whenever the dashboard is served over HTTPS.
+        secure: ${SESSION_COOKIE_SECURE:false}
 
 management:
   endpoints:
@@ -40,8 +53,9 @@ management:
         enabled: true
 
 agent:
-  # Hosts a target application may live on. Anything else is refused at registration and blocked in the browser.
-  allowed-hosts: ${AGENT_ALLOWED_HOSTS:localhost,127.0.0.1,demo-app}
+  # Trusted local test targets (host:port; a bare host allows every port). These bypass the public-address rule, so
+  # list only the demo app. Anything else local is refused at registration and blocked in the browser.
+  allowed-hosts: ${AGENT_ALLOWED_HOSTS:localhost:8081,127.0.0.1:8081,demo-app:8081}
   concurrency: ${AGENT_CONCURRENCY:2}
   run-timeout: ${AGENT_RUN_TIMEOUT:5m}
   action-timeout: ${AGENT_ACTION_TIMEOUT:5s}
@@ -57,13 +71,35 @@ agent:
       version-label: B (improved)
       base-url: ${DEMO_APP_URL:http://localhost:8081}/b/
 
+jira:
+  # Leave JIRA_BASE_URL empty to disable the integration. Credentials come only from the environment.
+  base-url: ${JIRA_BASE_URL:}
+  deployment: ${JIRA_DEPLOYMENT:cloud}      # cloud (REST v3, email + API token) | datacenter (REST v2, personal access token)
+  auth: ${JIRA_AUTH:}                       # basic | bearer (defaults: basic for cloud, bearer for datacenter)
+  email: ${JIRA_EMAIL:}
+  api-token: ${JIRA_API_TOKEN:}
+  project-key: ${JIRA_PROJECT_KEY:}
+  issue-type: ${JIRA_ISSUE_TYPE:Bug}
+  labels: ${JIRA_LABELS:}
+  app-public-url: ${APP_PUBLIC_URL:}
+  timeout: ${JIRA_TIMEOUT:15s}
+  reconcile-cooldown: ${JIRA_RECONCILE_COOLDOWN:30s}
+  stale-claim: 2m
+
+target:
+  # Plain-http external sites are refused unless explicitly allowed.
+  allow-http: ${TARGET_ALLOW_HTTP:false}
+
 ai:
   # ai-guided | scripted. ai-guided falls back to scripted (and labels it) when AI is unavailable or out of budget.
   mode: ${AI_MODE:scripted}
   action-model: ${GEMINI_ACTION_MODEL:gemini-3.5-flash-lite}
   explain-model: ${GEMINI_EXPLAIN_MODEL:gemini-3.5-flash-lite}
   calls-per-run: ${AI_CALLS_PER_RUN:8}
+  goal-calls-per-run: ${AI_GOAL_CALLS_PER_RUN:25}
   calls-per-day: ${AI_CALLS_PER_DAY:150}
+  # Gemini free-tier content may be used by Google to improve its products. AI on real websites needs this opt-in.
+  allow-non-synthetic: ${AI_ALLOW_NON_SYNTHETIC:false}
   explain-calls-per-evaluation: ${AI_EXPLAIN_CALLS_PER_EVALUATION:4}
   requests-per-minute: ${AI_REQUESTS_PER_MINUTE:12}
   call-timeout: ${AI_CALL_TIMEOUT:20s}

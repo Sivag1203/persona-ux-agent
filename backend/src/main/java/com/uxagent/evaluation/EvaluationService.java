@@ -37,7 +37,10 @@ public class EvaluationService {
 
     private static final Logger log = LoggerFactory.getLogger(EvaluationService.class);
 
-    public record CreateRequest(Long targetId, List<String> journeyKeys, List<String> personaKeys, String mode) {
+    public record CreateRequest(Long targetId, List<String> journeyKeys, List<String> personaKeys, String mode, String name) {
+        public CreateRequest(Long targetId, List<String> journeyKeys, List<String> personaKeys, String mode) {
+            this(targetId, journeyKeys, personaKeys, mode, null);
+        }
     }
 
     /** Post-processing after deterministic findings exist (e.g. AI explanations). Failures never break the evaluation. */
@@ -57,11 +60,13 @@ public class EvaluationService {
     private final AgentProperties agentProps;
     private final AiProperties aiProps;
     private final JdbcClient jdbc;
+    private final com.uxagent.common.Json json;
 
     public EvaluationService(EvaluationStore store, CatalogService catalog, TargetService targets, RunExecutor executor,
             PolicyFactory policies, FindingAggregator aggregator, ObjectProvider<FindingsEnricher> enrichers,
             ThreadPoolTaskExecutor agentExecutor, ArtifactStore artifacts, AgentProperties agentProps, AiProperties aiProps,
-            JdbcClient jdbc) {
+            JdbcClient jdbc, com.uxagent.common.Json json) {
+        this.json = json;
         this.store = store;
         this.catalog = catalog;
         this.targets = targets;
@@ -97,20 +102,51 @@ public class EvaluationService {
         if (req.personaKeys() == null || req.personaKeys().isEmpty()) {
             throw ApiErrors.badRequest("Select at least one persona");
         }
-        if (req.journeyKeys().size() * req.personaKeys().size() > 24) {
-            throw ApiErrors.badRequest("At most 24 runs per evaluation");
+        List<JourneyDefinition> journeys = req.journeyKeys().stream().map(k -> catalog.journeyEntry(k)
+                .filter(CatalogService.Entry::active).map(CatalogService.Entry::definition)
+                .orElseThrow(() -> ApiErrors.badRequest("Unknown or inactive journey '" + k + "'"))).toList();
+        List<PersonaDefinition> personas = req.personaKeys().stream().map(k -> catalog.personaEntry(k)
+                .filter(CatalogService.Entry::active).map(CatalogService.Entry::definition)
+                .orElseThrow(() -> ApiErrors.badRequest("Unknown or inactive persona '" + k + "'"))).toList();
+        return createFromDefinitions(target, journeys, personas, req.mode(), req.name());
+    }
+
+    /** Problems that would make a run pointless or unsafe; empty when the configuration can start. */
+    public List<String> configurationProblems(TargetVersion target, List<JourneyDefinition> journeys, List<PersonaDefinition> personas,
+            String mode) {
+        List<String> problems = new java.util.ArrayList<>();
+        if (journeys.size() * personas.size() > 24) {
+            problems.add("At most 24 persona runs per test run (selected " + journeys.size() * personas.size() + ").");
         }
-        String mode = req.mode() == null || req.mode().isBlank() ? aiProps.mode() : req.mode().trim().toLowerCase();
+        boolean needsAi = AiProperties.MODE_AI_GUIDED.equals(mode) || journeys.stream().anyMatch(JourneyDefinition::goalJourney);
+        if (needsAi && !target.syntheticContent() && !aiProps.allowNonSynthetic()) {
+            problems.add("The AI assistant is not enabled for real websites: free-tier Gemini content may be used by Google. An administrator"
+                    + " can allow it with AI_ALLOW_NON_SYNTHETIC=true. Use deterministic mode or Explore instead.");
+        }
+        for (JourneyDefinition j : journeys) {
+            if ("scripted".equals(j.typeOrDefault()) && j.targetApp() != null && !j.targetApp().equals(target.appName())) {
+                problems.add("Journey '" + j.name() + "' is written for " + j.targetApp() + " and cannot run on " + target.appName()
+                        + ". Use a goal journey or Explore for this site.");
+            }
+            if (target.external() && "scripted".equals(j.typeOrDefault())) {
+                problems.add("Scripted journeys only run on registered apps. Describe a goal or use Explore for websites.");
+            }
+        }
+        return problems;
+    }
+
+    public Evaluation createFromDefinitions(TargetVersion target, List<JourneyDefinition> journeys, List<PersonaDefinition> personas,
+            String requestedMode, String requestedName) {
+        String mode = requestedMode == null || requestedMode.isBlank() ? aiProps.mode() : requestedMode.trim().toLowerCase();
         if (!mode.equals(AiProperties.MODE_SCRIPTED) && !mode.equals(AiProperties.MODE_AI_GUIDED)) {
             throw ApiErrors.badRequest("mode must be 'scripted' or 'ai-guided'");
         }
-        if (mode.equals(AiProperties.MODE_AI_GUIDED) && !target.syntheticContent()) {
-            throw ApiErrors.badRequest("AI-guided mode is limited to targets flagged as synthetic content (free-tier data may be used by the provider)");
+        List<String> problems = configurationProblems(target, journeys, personas, mode);
+        if (!problems.isEmpty()) {
+            throw ApiErrors.badRequest(String.join(" ", problems));
         }
-        List<JourneyDefinition> journeys = req.journeyKeys().stream()
-                .map(k -> catalog.journey(k).orElseThrow(() -> ApiErrors.badRequest("Unknown journey '" + k + "'"))).toList();
-        List<PersonaDefinition> personas = req.personaKeys().stream()
-                .map(k -> catalog.persona(k).orElseThrow(() -> ApiErrors.badRequest("Unknown persona '" + k + "'"))).toList();
+        CreateRequest req = new CreateRequest(target.id(), journeys.stream().map(JourneyDefinition::key).toList(),
+                personas.stream().map(PersonaDefinition::key).toList(), mode, requestedName);
 
         UUID id = UUID.randomUUID();
         Map<String, Object> config = new LinkedHashMap<>();
@@ -122,7 +158,11 @@ public class EvaluationService {
                 "callsPerRun", aiProps.callsPerRun(), "callsPerDay", aiProps.callsPerDay(), "promptVersion", "v1"));
         config.put("journeyVersions", journeys.stream().collect(java.util.stream.Collectors.toMap(JourneyDefinition::key, JourneyDefinition::version)));
         config.put("personaVersions", personas.stream().collect(java.util.stream.Collectors.toMap(PersonaDefinition::key, PersonaDefinition::version)));
-        store.insertEvaluation(id, target.id(), mode, req.journeyKeys(), req.personaKeys(), config);
+        String name = req.name() == null || req.name().isBlank() ? null : req.name().trim();
+        if (name != null && name.length() > 120) {
+            throw ApiErrors.badRequest("Test name is limited to 120 characters");
+        }
+        store.insertEvaluation(id, name, target.id(), mode, req.journeyKeys(), req.personaKeys(), config);
         for (JourneyDefinition j : journeys) {
             for (PersonaDefinition p : personas) {
                 store.insertRun(UUID.randomUUID(), id, p.key(), p.version(), j.key(), j.version(), p, j, j.milestones().size());
@@ -146,10 +186,11 @@ public class EvaluationService {
                 return;
             }
             store.markEvaluationRunning(evaluation.id());
-            PersonaDefinition persona = catalog.persona(run.personaKey()).orElseThrow();
-            JourneyDefinition journey = catalog.journey(run.journeyKey()).orElseThrow();
+            // Execute exactly what was requested: the snapshots stored with the run, not the current catalogue.
+            PersonaDefinition persona = json.convert(store.runSnapshot(runId, "persona_snapshot"), PersonaDefinition.class);
+            JourneyDefinition journey = json.convert(store.runSnapshot(runId, "journey_snapshot"), JourneyDefinition.class);
             TargetVersion target = targets.get(evaluation.targetVersionId());
-            PolicyFactory.Policies p = policies.create(evaluation.mode(), evaluation.id(), runId);
+            PolicyFactory.Policies p = policies.create(evaluation.mode(), journey, target.external(), evaluation.id(), runId);
             RunExecutor.RunOutcome outcome = executor.execute(new RunExecutor.RunSpec(evaluation.id(), runId, persona, journey, target),
                     p.policy(), p.reflector(), p.usage(), () -> store.cancelRequested(evaluation.id()));
             log.info("Run {} ({} / {}) finished: {} — {}", runId, persona.key(), journey.key(), outcome.status(), outcome.detail());
@@ -195,6 +236,13 @@ public class EvaluationService {
             store.setFindingsStatus(evaluationId, "FAILED", ex.getMessage());
         }
         store.setEvaluationStatus(evaluationId, e.cancelRequested() ? "CANCELLED" : "COMPLETED", true);
+    }
+
+    /** "Run Again": a new run with the same target, journeys, personas and mode. The earlier run is kept unchanged. */
+    public Evaluation rerun(UUID evaluationId) {
+        Evaluation e = store.findEvaluation(evaluationId).orElseThrow(() -> ApiErrors.notFound("Evaluation"));
+        String name = e.name() == null ? null : (e.name().endsWith(" (re-run)") ? e.name() : e.name() + " (re-run)");
+        return create(new CreateRequest(e.targetVersionId(), e.journeyKeys(), e.personaKeys(), e.mode(), name));
     }
 
     public void cancel(UUID evaluationId) {

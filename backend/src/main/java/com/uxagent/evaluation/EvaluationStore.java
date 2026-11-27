@@ -25,7 +25,7 @@ public class EvaluationStore {
         }
     }
 
-    public record Evaluation(UUID id, long targetVersionId, String mode, String status, List<String> journeyKeys,
+    public record Evaluation(UUID id, String name, long targetVersionId, String mode, String status, List<String> journeyKeys,
             List<String> personaKeys, Map<String, Object> configSnapshot, String findingsStatus, String findingsMessage,
             boolean cancelRequested, OffsetDateTime createdAt, OffsetDateTime startedAt, OffsetDateTime finishedAt) {
     }
@@ -67,12 +67,12 @@ public class EvaluationStore {
 
     // ---- evaluations ----
 
-    public void insertEvaluation(UUID id, long targetId, String mode, List<String> journeys, List<String> personas,
+    public void insertEvaluation(UUID id, String name, long targetId, String mode, List<String> journeys, List<String> personas,
             Map<String, Object> config) {
         jdbc.sql("""
-                insert into evaluation (id, target_version_id, mode, status, journey_keys, persona_keys, config_snapshot)
-                values (:id, :t, :m, 'QUEUED', cast(:j as jsonb), cast(:p as jsonb), cast(:c as jsonb))""")
-                .param("id", id).param("t", targetId).param("m", mode).param("j", json.write(journeys))
+                insert into evaluation (id, name, target_version_id, mode, status, journey_keys, persona_keys, config_snapshot)
+                values (:id, :n, :t, :m, 'QUEUED', cast(:j as jsonb), cast(:p as jsonb), cast(:c as jsonb))""")
+                .param("id", id).param("n", name).param("t", targetId).param("m", mode).param("j", json.write(journeys))
                 .param("p", json.write(personas)).param("c", json.write(config)).update();
     }
 
@@ -190,6 +190,11 @@ public class EvaluationStore {
         return jdbc.sql("select * from run_step where run_id = :r order by seq").param("r", runId).query(this::mapStep).list();
     }
 
+    public Optional<UUID> screenshotOf(UUID runId, int seq) {
+        return jdbc.sql("select screenshot_artifact_id from run_step where run_id = :r and seq = :s").param("r", runId).param("s", seq)
+                .query((rs, i) -> rs.getObject(1, UUID.class)).optional().filter(java.util.Objects::nonNull);
+    }
+
     public List<Step> stepsOfEvaluation(UUID evaluationId) {
         return jdbc.sql("select s.* from run_step s join run r on r.id = s.run_id where r.evaluation_id = :e order by s.run_id, s.seq")
                 .param("e", evaluationId).query(this::mapStep).list();
@@ -246,7 +251,7 @@ public class EvaluationStore {
     // ---- mapping ----
 
     private Evaluation mapEvaluation(ResultSet rs, int i) throws SQLException {
-        return new Evaluation(rs.getObject("id", UUID.class), rs.getLong("target_version_id"), rs.getString("mode"),
+        return new Evaluation(rs.getObject("id", UUID.class), rs.getString("name"), rs.getLong("target_version_id"), rs.getString("mode"),
                 rs.getString("status"), json.stringList(rs.getString("journey_keys")), json.stringList(rs.getString("persona_keys")),
                 json.map(rs.getString("config_snapshot")), rs.getString("findings_status"), rs.getString("findings_message"),
                 rs.getBoolean("cancel_requested"), rs.getObject("created_at", OffsetDateTime.class),

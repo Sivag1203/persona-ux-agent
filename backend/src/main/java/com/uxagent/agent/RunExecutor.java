@@ -63,12 +63,33 @@ public class RunExecutor {
     private final ArtifactStore artifacts;
     private final ArrivalAnalysis arrival;
     private final AgentProperties props;
+    private final com.uxagent.target.TargetPolicy targetPolicy;
 
-    public RunExecutor(EvaluationStore store, ArtifactStore artifacts, ArrivalAnalysis arrival, AgentProperties props) {
+    public RunExecutor(EvaluationStore store, ArtifactStore artifacts, ArrivalAnalysis arrival, AgentProperties props,
+            com.uxagent.target.TargetPolicy targetPolicy) {
         this.store = store;
         this.artifacts = artifacts;
         this.arrival = arrival;
         this.props = props;
+        this.targetPolicy = targetPolicy;
+    }
+
+    static final Pattern CHALLENGE = Pattern.compile(
+            "(?i)(verify (that )?you are (a )?human|are you a robot|complete the captcha|recaptcha|hcaptcha|checking your browser|"
+                    + "unusual traffic from your|press (and|&) hold|attention required! \\| cloudflare|just a moment\\.\\.\\.)");
+
+    /** Joins the target base URL and a start path without producing "//" or escaping to another origin. */
+    public static String startUrl(String baseUrl, String startPath) {
+        String path = startPath == null || startPath.isBlank() ? "" : startPath.trim();
+        if (path.startsWith("/")) {
+            path = path.substring(1);
+        }
+        java.net.URI base = java.net.URI.create(baseUrl);
+        java.net.URI resolved = base.resolve(path);
+        if (!OriginGuard.originOf(resolved.toString()).equals(OriginGuard.originOf(baseUrl))) {
+            throw new IllegalArgumentException("Start page must stay on the target site");
+        }
+        return resolved.toString();
     }
 
     public RunOutcome execute(RunSpec spec, ActionPolicy policy, PageReflector reflector, UsageReporter usage,
@@ -89,11 +110,14 @@ public class RunExecutor {
         Set<String> scannedStates = new HashSet<>();
 
         BrowserSession.Options options = new BrowserSession.Options(props.headless(), props.actionTimeout(), props.navigationTimeout());
-        try (BrowserSession session = BrowserSession.open(spec.persona(), guard,
-                url -> BrowserSession.pageKey(spec.target().baseUrl(), url), options)) {
+        boolean external = spec.target().external();
+        try (BrowserSession session = external
+                ? BrowserSession.open(spec.persona(), guard, url -> BrowserSession.pageKey(spec.target().baseUrl(), url), options,
+                        targetPolicy::isPublicHost)
+                : BrowserSession.open(spec.persona(), guard, url -> BrowserSession.pageKey(spec.target().baseUrl(), url), options)) {
 
             // Step 1: open the journey's start page.
-            String startUrl = spec.target().baseUrl() + spec.journey().startPath();
+            String startUrl = startUrl(spec.target().baseUrl(), spec.journey().startPath());
             long t0 = System.currentTimeMillis();
             OffsetDateTime started = now();
             ctx.seq = currentSeq[0] = 1;
@@ -138,10 +162,16 @@ public class RunExecutor {
                         ctx.observation = obs;
                     }
                     arrival.stateChecks(ctx, session);
+                    if (external && CHALLENGE.matcher(obs.text() + " " + obs.title()).find()) {
+                        record(ctx, "SITE-BLOCKED", "MEASURED", obs.pageKey(), "The site showed an automation check", Map.of("title", String.valueOf(obs.title())));
+                        return finishWithEnd(ctx, session, spec, usage, RunStatus.FAILED,
+                                "The site showed a CAPTCHA or bot-protection page. It was not bypassed, so this journey could not be tested.", "SITE_BLOCKED");
+                    }
                 }
                 // Re-scan when validation errors appear on a page (new page state).
                 if (!obs.alerts().isEmpty() && scannedStates.add(obs.pageKey() + "#errors")) {
-                    arrival.axeScan(ctx, session, obs.pageKey() + "-errors", ctx.seq);
+                    var errorShot = arrival.fullPage(ctx, session, ctx.seq + 1, obs.pageKey() + "-errors");
+                    arrival.axeScan(ctx, session, obs.pageKey() + "-errors", ctx.seq, errorShot);
                     obs = session.observe();
                     ctx.observation = obs;
                 }
@@ -168,7 +198,18 @@ public class RunExecutor {
                 Decision decision = policy.decide(ctx);
                 ctx.lastDecision = decision;
                 Optional<String> rejection = ActionValidator.validate(decision.action(), obs, spec.persona(), spec.journey(), data, guard);
+                if (rejection.isEmpty() && external) {
+                    rejection = ActionValidator.externalRestrictions(decision.action(), obs);
+                }
 
+                if (decision.action().type() == Action.Type.DONE) {
+                    insertStep(ctx, seq, stepStart, 0, decision, "OK", null, Map.of(), stepShot);
+                    return finishWithEnd(ctx, session, spec, usage, RunStatus.SUCCEEDED, decision.rationale(), null);
+                }
+                if (decision.action().type() == Action.Type.ABANDON && Boolean.TRUE.equals(decision.meta().get("toolFailure"))) {
+                    insertStep(ctx, seq, stepStart, 0, decision, "OK", null, Map.of(), stepShot);
+                    return finishWithEnd(ctx, session, spec, usage, RunStatus.FAILED, decision.rationale(), "TOOL_LIMITATION");
+                }
                 if (decision.action().type() == Action.Type.ABANDON) {
                     insertStep(ctx, seq, stepStart, 0, decision, "OK", null, Map.of(), stepShot);
                     if (decision.stuck()) {
@@ -195,13 +236,19 @@ public class RunExecutor {
                     record(ctx, "SEC-BLOCKED-REQUEST", "MEASURED", obs.pageKey(), null,
                             "Blocked " + newlyBlocked.size() + " request(s) to non-allowed origins", Map.of("urls", List.copyOf(newlyBlocked)));
                 }
+                if (session.leftTarget()) {
+                    String left = session.returnToTarget();
+                    record(ctx, "SEC-BLOCKED-NAVIGATION", "MEASURED", obs.pageKey(), decision.targetDescriptor(),
+                            "The browser tried to leave the allowed site (" + left + ") and was returned to the target", Map.of("url", String.valueOf(left)));
+                }
                 Map<String, Object> sig = signals(result, decision, obs);
                 insertStep(ctx, seq, stepStart, result.durationMs(), decision, result.outcome().name(), result.detail(), sig, stepShot);
                 if (decision.action().type() == Action.Type.FOCUS_NEXT_UNTIL && result.outcome() == ActionResult.Outcome.FAILED) {
                     record(ctx, "KBD-UNREACHABLE", "MEASURED", obs.pageKey(), decision.targetDescriptor(),
                             "Could not reach " + decision.targetDescriptor() + " with the keyboard after "
                                     + result.keyboardTrace().size() + " Tab presses",
-                            Map.of("blocking", true, "presses", result.keyboardTrace().size()));
+                            Annotations.with(Map.of("blocking", true, "presses", result.keyboardTrace().size()),
+                                    Annotations.viewport(obs, obs.element(decision.action().ref()).stream().toList(), null)));
                 }
                 ctx.remember(new RunContext.StepSummary(seq, obs.pageKey(), decision.action().type().name(),
                         decision.targetDescriptor(), result.outcome().name(), decision.source()));
@@ -215,12 +262,13 @@ public class RunExecutor {
     }
 
     private void onFirstVisit(RunContext ctx, BrowserSession session, RunSpec spec, PageReflector reflector, Set<String> scanned) {
+        ArrivalAnalysis.PageShot shot = arrival.fullPage(ctx, session, ctx.seq + 1, ctx.pageKey());
         if (scanned.add(ctx.pageKey())) {
-            arrival.axeScan(ctx, session, ctx.pageKey(), ctx.seq);
+            arrival.axeScan(ctx, session, ctx.pageKey(), ctx.seq, shot);
         }
-        arrival.formLabels(ctx);
+        arrival.formLabels(ctx, shot);
         if (spec.persona().keyboardOnly()) {
-            arrival.keyboardProbe(ctx, session, ctx.seq);
+            arrival.keyboardProbe(ctx, session, ctx.seq, shot);
         }
         if (spec.persona().behaviour().languageLens()) {
             arrival.languageLens(ctx);

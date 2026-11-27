@@ -35,6 +35,20 @@ class RulesUnitTest {
     }
 
     @Test
+    void localDemoAllowListEntriesWithAPortMatchOnlyThatPort() {
+        var props = new com.uxagent.config.AgentProperties(List.of("demo-app:8081", "test-host"), 0, null, null, null, null, true, null);
+        assertThat(props.allowsLocal("demo-app", 8081, "http")).isTrue();
+        assertThat(props.allowsLocal("demo-app", 8080, "http")).isFalse();
+        assertThat(props.allowsLocal("demo-app", -1, "http")).isFalse();     // default port 80
+        assertThat(props.allowsLocal("localhost", 8081, "http")).isFalse();  // not listed
+        assertThat(props.allowsLocal("test-host", 5432, "http")).isTrue();   // bare host: any port
+        var docker = new com.uxagent.target.TargetPolicy(new com.uxagent.config.AgentProperties(List.of("demo-app:8081"), 0, null, null, null, null, true, null), false);
+        assertThat(docker.check("http://localhost:5432/").allowed()).isFalse();
+        assertThat(docker.check("http://demo-app:8080/actuator").allowed()).isFalse();
+        assertThat(docker.check("http://demo-app:8081/a/").local()).isTrue();
+    }
+
+    @Test
     void pageKeysAreVariantIndependent() {
         assertThat(BrowserSession.pageKey("http://localhost:8081/a/", "http://localhost:8081/a/product.html?id=bottle")).isEqualTo("product");
         assertThat(BrowserSession.pageKey("http://localhost:8081/b/", "http://localhost:8081/b/")).isEqualTo("index");
@@ -129,7 +143,7 @@ class RulesUnitTest {
     @Test
     void catalogValidationRejectsBrokenDefinitions() {
         var broken = new JourneyDefinition("bad key", 0, "x", "", null, null, false, Map.of(), Map.of("missing", "(?i)x"), List.of(), "N/A",
-                List.of("(unclosed"), null, List.of(), null, List.of(), List.of());
+                List.of("(unclosed"), null, List.of(), null, List.of(), List.of(), "scripted", null, null, null);
         assertThatThrownBy(() -> CatalogAccess.validateJourney(broken)).hasMessageContaining("key must be kebab-case")
                 .hasMessageContaining("invalid regex").hasMessageContaining("has no testData");
     }

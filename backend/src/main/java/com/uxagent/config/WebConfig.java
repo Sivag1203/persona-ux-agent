@@ -16,7 +16,8 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
-        // Only the dashboard dev server; in Docker the dashboard proxies /api on the same origin.
-        registry.addMapping("/api/**").allowedOrigins(origins).allowedMethods("GET", "POST", "DELETE");
+        // The dashboard dev server and, in Docker, the nginx-proxied dashboard origin (the backend sees a different Host,
+        // so browser requests with an Origin header are evaluated as cross-origin). Every method the API uses must be listed.
+        registry.addMapping("/api/**").allowedOrigins(origins).allowedMethods("GET", "POST", "PUT", "DELETE");
     }
 }

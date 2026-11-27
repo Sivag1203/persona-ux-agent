@@ -1,6 +1,7 @@
 name: ux-testing-agent
 
-# All ports bind to 127.0.0.1 only: the dashboard has no authentication (single local operator).
+# All ports bind to 127.0.0.1 only. The dashboard requires sign-in (create the first administrator with
+# INITIAL_ADMIN_USERNAME / INITIAL_ADMIN_PASSWORD in .env); it is still not hardened for exposure beyond this machine.
 services:
   db:
     image: postgres:18
@@ -44,7 +45,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-uxagent}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-locally}
       DEMO_APP_URL: http://demo-app:8081
-      AGENT_ALLOWED_HOSTS: demo-app,localhost,127.0.0.1
+      # Trusted local test targets as host:port. Never add bare localhost here: inside this container it is the backend.
+      AGENT_ALLOWED_HOSTS: demo-app:8081
       ARTIFACTS_DIR: /data/artifacts
       APP_CORS_ALLOWED_ORIGINS: http://localhost:3000
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
@@ -53,6 +55,21 @@ services:
       AI_MODE: ${AI_MODE:-scripted}
       AI_CALLS_PER_RUN: ${AI_CALLS_PER_RUN:-8}
       AI_CALLS_PER_DAY: ${AI_CALLS_PER_DAY:-150}
+      AI_GOAL_CALLS_PER_RUN: ${AI_GOAL_CALLS_PER_RUN:-25}
+      AI_ALLOW_NON_SYNTHETIC: ${AI_ALLOW_NON_SYNTHETIC:-false}
+      TARGET_ALLOW_HTTP: ${TARGET_ALLOW_HTTP:-false}
+      INITIAL_ADMIN_USERNAME: ${INITIAL_ADMIN_USERNAME:-}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      JIRA_BASE_URL: ${JIRA_BASE_URL:-}
+      JIRA_DEPLOYMENT: ${JIRA_DEPLOYMENT:-cloud}
+      JIRA_AUTH: ${JIRA_AUTH:-}
+      JIRA_EMAIL: ${JIRA_EMAIL:-}
+      JIRA_API_TOKEN: ${JIRA_API_TOKEN:-}
+      JIRA_PROJECT_KEY: ${JIRA_PROJECT_KEY:-}
+      JIRA_ISSUE_TYPE: ${JIRA_ISSUE_TYPE:-Bug}
+      JIRA_LABELS: ${JIRA_LABELS:-}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-}
     volumes:
       - artifacts:/data/artifacts
     ports:

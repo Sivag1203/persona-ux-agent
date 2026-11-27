@@ -31,7 +31,32 @@ public record JourneyDefinition(
         List<Milestone> milestones,
         Predicate success,
         List<Intent> plan,
-        List<StateCheck> stateChecks) {
+        List<StateCheck> stateChecks,
+        /** scripted (default: intent hints for one app) | goal (AI-driven, any allowed site) | explore (bounded link exploration). */
+        String type,
+        /** Scripted journeys only run against targets of this application name. Null = any. */
+        String targetApp,
+        /** Goal journeys: how success is verified. At least one criterion is required. */
+        SuccessCriteria successCriteria,
+        /** Goal/explore journeys: maximum distinct pages to visit. */
+        Integer maxPages) {
+
+    public record SuccessCriteria(String urlContains, String textVisible) {
+    }
+
+    public String typeOrDefault() {
+        return type == null || type.isBlank() ? "scripted" : type;
+    }
+
+    // Deliberately not named isGoal()/isExplore(): Jackson would treat those as the "goal" property and overwrite the
+    // goal text when storing journeys and run snapshots (fixed by migration V6).
+    public boolean goalJourney() {
+        return "goal".equals(typeOrDefault());
+    }
+
+    public boolean exploreJourney() {
+        return "explore".equals(typeOrDefault());
+    }
 
     public record Milestone(String id, String name, Predicate reached) {
     }

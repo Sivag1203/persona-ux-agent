@@ -80,7 +80,77 @@ public final class RuleCatalog {
             Map.entry("heading-order", "Use heading levels in order without skipping levels."),
             Map.entry("target-size", "Make touch targets at least 24 by 24 CSS pixels or space them apart."));
 
+    private static final Map<String, String> AXE_SHORT = Map.ofEntries(
+            Map.entry("color-contrast", "Text contrast is too low to read easily."),
+            Map.entry("link-name", "A link has no readable name for screen-reader users."),
+            Map.entry("button-name", "A button has no readable name for screen-reader users."),
+            Map.entry("image-alt", "An image has no text alternative."),
+            Map.entry("select-name", "A dropdown has no label."),
+            Map.entry("label", "A form field has no label."),
+            Map.entry("html-has-lang", "The page does not declare its language."),
+            Map.entry("region", "Some content is outside the page's landmark regions."),
+            Map.entry("target-size", "A control is too small to tap reliably."));
+
+    private static final Map<String, String> SHORT = Map.ofEntries(
+            Map.entry("FR-01", "Repeated attempts on {target} kept failing."),
+            Map.entry("FR-02", "Nothing visibly happened after using {target}."),
+            Map.entry("FR-03", "The form was rejected and had to be submitted again."),
+            Map.entry("FR-04", "The error message does not say what to fix or where."),
+            Map.entry("FR-05", "No control on this page leads toward the goal."),
+            Map.entry("FR-06", "{target} led somewhere unexpected."),
+            Map.entry("FR-07", "The form asks for information the task does not need."),
+            Map.entry("FR-08", "Button labels do not say clearly what will happen."),
+            Map.entry("FR-09", "The persona gave up on the journey."),
+            Map.entry("FR-10", "The persona could not finish the journey."),
+            Map.entry("FR-11", "The result differs from what the persona intended."),
+            Map.entry("KBD-UNREACHABLE", "{target} cannot be reached with the keyboard."),
+            Map.entry("KBD-FOCUS-NOT-VISIBLE", "It is not visible which element has keyboard focus."),
+            Map.entry("KBD-REFLOW", "The page needs sideways scrolling when zoomed."),
+            Map.entry("KBD-TRAP", "Keyboard focus may get stuck on this page."),
+            Map.entry("TRUST-MISSING-TOTAL", "The order total is not shown before the final step."),
+            Map.entry("LANG-UNCLEAR-WORDING", "Some wording may be hard to understand for non-native readers."),
+            Map.entry("A11Y-PLACEHOLDER-LABEL", "Fields are labelled only by placeholder text."));
+
     private RuleCatalog() {
+    }
+
+    /**
+     * One-sentence, tester-friendly explanation for replay steps and evidence captions. Uses only the rule and the
+     * recorded target; detailed text stays in the finding.
+     */
+    public static String shortText(String ruleId, String target, Map<String, Object> data) {
+        if (ruleId == null) {
+            return null;
+        }
+        if (ruleId.startsWith("AXE:")) {
+            String id = ruleId.substring(4);
+            return AXE_SHORT.getOrDefault(id, data != null && data.get("help") != null ? data.get("help") + "." : "Automated accessibility check failed.");
+        }
+        if (ruleId.equals("AI-NOTE")) {
+            Object expl = data == null ? null : data.get("explanation");
+            String e = expl == null ? "" : expl.toString();
+            return "AI note: " + (e.length() > 140 ? e.substring(0, 140) + "…" : e);
+        }
+        String t = SHORT.get(ruleId);
+        if (t == null) {
+            return null;
+        }
+        return t.replace("{target}", friendlyTarget(target));
+    }
+
+    /** {@code button "Add to cart"} → “Add to cart”; unnamed controls become "an unlabelled control". */
+    public static String friendlyTarget(String descriptor) {
+        if (descriptor == null || descriptor.isBlank()) {
+            return "the control";
+        }
+        int q = descriptor.indexOf('"');
+        if (q >= 0 && descriptor.lastIndexOf('"') > q) {
+            return "“" + descriptor.substring(q + 1, descriptor.lastIndexOf('"')) + "”";
+        }
+        if (descriptor.contains("no accessible name")) {
+            return "an unlabelled " + descriptor.split(" ")[0];
+        }
+        return descriptor;
     }
 
     public static Template template(String ruleId) {

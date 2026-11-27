@@ -1,0 +1,17 @@
+key: explore
+version: 1
+type: explore
+name: Explore the site
+primary: false
+goal: Visit several pages through their links and check usability and accessibility on each page.
+description: Bounded, deterministic exploration. Follows same-site links only, never submits forms or activates restricted controls.
+startPath: /
+maxPages: 6
+forbiddenNamePatterns:
+  - "(?i)delete|remove account|unsubscribe|log ?out|sign ?out"
+milestones:
+  - id: M1
+    name: Start page loaded
+    reached: { urlRegex: ".*" }
+plan: []
+stateChecks: []

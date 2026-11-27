@@ -1,116 +1,99 @@
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api';
-import { Empty, ErrorBox, Loading, SeverityBadge, StatusBadge } from '../components';
+import { Badge, Empty, ErrorBox, Loading, PageHead, SeverityBadge } from '../components';
 import { formatDate } from '../format';
 
-const STATUS_HELP: Record<string, string> = {
-  NEW: 'Present in the target version only',
-  PERSISTENT: 'Present in both versions',
-  FIXED: 'Gone in the target version, and the same persona revisited the same pages',
-  NOT_RE_OBSERVED: 'Gone, but the page was not revisited by a persona that saw it — not claimed as fixed',
+const STATUS: Record<string, { label: string; tone: string; help: string }> = {
+  NEW: { label: 'New', tone: 'bad', help: 'Only in the later test run.' },
+  PERSISTENT: { label: 'Still present', tone: 'warn', help: 'Found in both test runs.' },
+  FIXED: { label: 'Fixed', tone: 'ok', help: 'Gone, and the same persona revisited the same pages.' },
+  NOT_RE_OBSERVED: { label: 'Not re-checked', tone: 'neutral', help: 'Gone, but the page was not revisited by a persona that saw it — not claimed as fixed.' },
 };
 
 export function ComparePage() {
   const [params, setParams] = useSearchParams();
   const base = params.get('base') ?? '';
   const target = params.get('target') ?? '';
-  const evaluations = useQuery({ queryKey: ['evaluations'], queryFn: api.evaluations });
+  const runs = useQuery({ queryKey: ['evaluations'], queryFn: api.evaluations });
   const comparison = useQuery({ queryKey: ['compare', base, target], queryFn: () => api.compare(base, target), enabled: !!base && !!target && base !== target });
-
-  const ready = (evaluations.data ?? []).filter((e) => e.findingsStatus === 'READY');
-  const label = (id: string) => {
+  const ready = (runs.data ?? []).filter((e) => e.findingsStatus === 'READY');
+  const name = (id: string) => {
     const e = ready.find((x) => x.id === id);
-    return e ? `${e.target?.versionLabel ?? '?'} · ${e.journeyKeys.join(', ')} · ${formatDate(e.createdAt)}` : id;
+    return e ? `${e.name ?? `${e.target?.appName} — ${e.target?.versionLabel}`} · ${formatDate(e.createdAt)}` : id;
   };
-  const set = (key: string, value: string) => {
+  const set = (k: string, v: string) => {
     const next = new URLSearchParams(params);
-    next.set(key, value);
+    next.set(k, v);
     setParams(next, { replace: true });
   };
 
   return (
     <>
-      <h1>Compare versions</h1>
-      <p className="lead">Match findings between two evaluations by stable fingerprints (rule + journey + page/element).</p>
-      {evaluations.isPending && <Loading />}
-      {evaluations.isError && <ErrorBox error={evaluations.error} />}
-      {evaluations.data && (
-        <form className="filters" onSubmit={(e) => e.preventDefault()} aria-label="Choose evaluations">
+      <PageHead title="Compare test runs" lead="See which issues are new, still present or fixed between two test runs (for example before and after a release)." />
+      {runs.isPending && <Loading />}
+      {runs.isError && <ErrorBox error={runs.error} />}
+      {runs.data && (
+        <form className="toolbar" onSubmit={(e) => e.preventDefault()} aria-label="Choose test runs">
           <label>
-            Before (base)
+            Before
             <select value={base} onChange={(e) => set('base', e.target.value)}>
-              <option value="">Choose…</option>
-              {ready.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {label(e.id)}
-                </option>
-              ))}
+              <option value="">Choose a test run…</option>
+              {ready.map((e) => <option key={e.id} value={e.id}>{name(e.id)}</option>)}
             </select>
           </label>
           <label>
-            After (target)
+            After
             <select value={target} onChange={(e) => set('target', e.target.value)}>
-              <option value="">Choose…</option>
-              {ready.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {label(e.id)}
-                </option>
-              ))}
+              <option value="">Choose a test run…</option>
+              {ready.map((e) => <option key={e.id} value={e.id}>{name(e.id)}</option>)}
             </select>
           </label>
         </form>
       )}
-      {base && target && base === target && <p className="field-error">Choose two different evaluations.</p>}
+      {base && target && base === target && <p className="field-error">Choose two different test runs.</p>}
       {comparison.isFetching && <Loading what="Comparing" />}
       {comparison.isError && <ErrorBox error={comparison.error} />}
       {comparison.data && (
         <>
-          <ul className="counts" aria-label="Summary">
+          <section className="metrics" aria-label="Summary">
             {Object.entries(comparison.data.counts).map(([k, v]) => (
-              <li key={k} className={`count count-${k}`}>
-                <span className="count-n">{v}</span> <span>{k.replaceAll('_', ' ').toLowerCase()}</span>
-                <span className="muted block small">{STATUS_HELP[k]}</span>
-              </li>
+              <div key={k} className="metric">
+                <div className="metric-value">{v}</div>
+                <div className="metric-label">{STATUS[k]?.label ?? k}</div>
+                <div className="small muted">{STATUS[k]?.help}</div>
+              </div>
             ))}
-          </ul>
-          <p className="muted small">{comparison.data.note}</p>
+          </section>
           {comparison.data.items.length === 0 ? (
-            <Empty>No findings on either side.</Empty>
+            <Empty title="No issues in either test run" />
           ) : (
-            <table className="table">
-              <thead>
-                <tr>
-                  <th scope="col">Change</th>
-                  <th scope="col">Severity</th>
-                  <th scope="col">Finding</th>
-                  <th scope="col">Pages</th>
-                  <th scope="col">Before</th>
-                  <th scope="col">After</th>
-                </tr>
-              </thead>
-              <tbody>
-                {comparison.data.items.map((i) => (
-                  <tr key={i.fingerprint}>
-                    <td>
-                      <StatusBadge status={i.status} />
-                    </td>
-                    <td>
-                      <SeverityBadge severity={i.severity} />
-                    </td>
-                    <td>
-                      {i.title}
-                      <span className="muted block small">
-                        {i.ruleId} · {i.journeyKey}
-                      </span>
-                    </td>
-                    <td className="small">{i.pages.join(', ')}</td>
-                    <td>{i.base ? <Link to={`/findings/${i.base.id}`}>{i.base.publicId}</Link> : '—'}</td>
-                    <td>{i.target ? <Link to={`/findings/${i.target.id}`}>{i.target.publicId}</Link> : '—'}</td>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">Change</th>
+                    <th scope="col">Severity</th>
+                    <th scope="col">Issue</th>
+                    <th scope="col">Pages</th>
+                    <th scope="col">Before</th>
+                    <th scope="col">After</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {comparison.data.items.map((i) => (
+                    <tr key={i.fingerprint}>
+                      <td><Badge tone={STATUS[i.status]?.tone}>{STATUS[i.status]?.label ?? i.status}</Badge></td>
+                      <td><SeverityBadge severity={i.severity} /></td>
+                      <td className="title-cell">{i.title}<span className="muted small block">{i.journeyKey}</span></td>
+                      <td className="small">{i.pages.join(', ')}</td>
+                      <td>{i.base ? <Link to={`/issues/${i.base.publicId}`}>{i.base.publicId}</Link> : '—'}</td>
+                      <td>{i.target ? <Link to={`/issues/${i.target.publicId}`}>{i.target.publicId}</Link> : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </>
       )}

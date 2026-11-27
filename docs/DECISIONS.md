@@ -1,6 +1,6 @@
 # Architecture Decision Log
 
-Status: Draft for review · 2026-11-27. Each decision: context → decision → alternatives → trade-offs. "OPEN" decisions need your input.
+Status: MVP decisions 2026-11-27; product-refinement decisions D-24 to D-31 added 2026-11-28. Each decision: context → decision → alternatives → trade-offs. "OPEN" decisions need your input.
 
 | ID | Title | Status |
 |---|---|---|
@@ -19,14 +19,22 @@ Status: Draft for review · 2026-11-27. Each decision: context → decision → 
 | D-13 | Demo app: own static Vite site with A/B variants | Accepted (proposed) |
 | D-14 | Persona/journey as versioned YAML | Accepted (proposed) |
 | D-15 | Fingerprint excludes persona; findings aggregated per evaluation | Accepted (proposed) |
-| D-16 | No dashboard authentication in MVP | Assumed (not contradicted); ports bound to 127.0.0.1 |
+| D-16 | No dashboard authentication in MVP | Superseded by D-24 (2026-11-28) |
 | D-17 | Testcontainers for integration tests | Accepted and in use |
 | D-18 | JdbcClient instead of JPA/Hibernate | Accepted (implementation) |
 | D-19 | Temurin 21 JRE inside the Playwright Java image | Accepted (implementation) |
 | D-20 | Backend runs in UTC | Accepted (implementation) |
 | D-21 | Targeted placeholder-label check beside axe-core | Accepted (implementation) |
 | D-22 | Recorded-response "fixture" mode replaced by test-only fake model | Accepted (scope) |
-| D-23 | Jira export deferred | Accepted (scope) |
+| D-23 | Jira export deferred | Superseded by D-25 (2026-11-28) |
+| D-24 | Session authentication with roles, built before Jira | Accepted (refinement R-1) |
+| D-25 | Jira export keyed by a correlation key, mock-verified only | Accepted (R-2, R-3) |
+| D-26 | Personas/journeys managed in PostgreSQL, YAML as seed | Accepted (R-6) |
+| D-27 | Human severity/priority overrides beside rule suggestions | Accepted (R-4) |
+| D-28 | External websites: public-address policy, hop-by-hop redirects | Accepted (R-7) |
+| D-29 | Demo targets resume navigation instead of fulfilling it (Chromium PNA) | Accepted (implementation) |
+| D-30 | Hexaware-inspired palette, no logo | Accepted (unverified brand values) |
+| D-31 | Journey helpers not named like getters (goal-text bug) | Accepted (implementation) |
 
 ---
 
@@ -106,7 +114,7 @@ docker-compose.yml, .env.example, .gitignore, README.md
 ### D-15 Fingerprint scope
 - **Decision:** Fingerprint = category + rule + journey + page key + normalized target; persona excluded. Comparison uses fingerprints across evaluations; FIXED requires that the page key was actually visited in the target evaluation, otherwise NOT_RE_OBSERVED (avoids false "fixed").
 
-### D-16 Dashboard auth — OPEN (confirm)
+### D-16 Dashboard auth — superseded by D-24
 - **Proposed:** None; bind to localhost; reviewer enters a name. Roadmap: Spring Security with OIDC.
 
 ### D-17 Testcontainers
@@ -143,16 +151,81 @@ The plan's recorded-response demo mode was not built: prompt hashes change with 
 ids), so replay would rarely match. Automated tests use a deterministic fake `ModelClient`; the demo fallback is the
 scripted mode, which is labelled in the UI.
 
-### D-23 Jira export
-P4 per the plan; not implemented so the core could be verified end to end. Extension point: an `IssueTrackerExporter`
+### D-23 Jira export — superseded by D-25
+P4 per the plan; not implemented in the MVP so the core could be verified end to end. Extension point: an `IssueTrackerExporter`
 reading ACCEPTED findings and recording `jira_export` rows (table already exists).
 
 ### Severity mapping change (ARCHITECTURE §5.3)
 axe `critical` now maps to HIGH (not CRITICAL). CRITICAL is reserved for evidence that the task was blocked (journey
 abandoned, keyboard-unreachable control on the path), so a missing alt on a listing image does not outrank a blocked checkout.
 
-## Decisions still to resolve before/at Phase 1
+## Decisions that were open before Phase 1 (all resolved)
 1. D-07 model IDs and quota (your AI Studio page).
 2. ~~D-12 Docker option~~ — resolved: Docker Desktop.
-3. D-16 confirm no auth.
+3. ~~D-16 confirm no auth~~ — superseded by D-24.
 4. Timebox (PRD A-1) — determines whether Phase 6 includes J3 and Jira.
+
+## Product-refinement decisions (2026-11-28)
+
+The full requirement mapping is in `docs/PRODUCT_REFINEMENT_PLAN.md` (R-1 … R-9).
+
+### D-24 Session authentication with roles
+- **Context:** Review decisions, overrides and Jira exports need an accountable identity; free-text reviewer names were spoofable.
+- **Decision:** Spring Security with a JSON login endpoint, HTTP-only session cookie (SameSite=Lax, `Secure` via
+  `SESSION_COOKIE_SECURE`), SPA CSRF cookie token, BCrypt(12), roles TESTER / REVIEWER / ADMIN. The first administrator is
+  created only from `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PASSWORD` when no account exists; no default password.
+  In-memory throttle: 5 failures → 15-minute lock per username + client address. The reviewer recorded in audit events
+  is always the signed-in principal.
+- **Alternatives:** OIDC (better for organisations, but needs an identity provider the user does not have here).
+- **Trade-offs:** The throttle is per instance and resets on restart; accounts are local. OIDC remains the roadmap item.
+- **Ordering:** Built before Jira so exports are attributable.
+
+### D-25 Jira export
+- **Decision:** Jira Cloud REST v3 (ADF) by default, Data Center v2 selectable. Identity is a correlation key
+  `uxa-` + sha256(app | journey | fingerprint)[0..20], stored in `jira_issue` (primary key) and written as a Jira label.
+  Export: claim the key with an insert (PENDING) → search the label in Jira → link if found (reused) → otherwise create.
+  A create that times out or gets 5xx is *ambiguous* → NEEDS_RECONCILIATION; the next attempt searches again (after a
+  30 s cooldown for search-index lag) before creating. A stale PENDING claim (> 2 min) may be taken over. A linked issue
+  that no longer exists becomes INVALID_LINK and only an explicit *Re-link* acts on it. Only ACCEPTED or FIXED issues
+  can be exported; export never changes review status.
+- **Verification:** automated tests against a local fake Jira server only. **Not verified against a live Jira.**
+- **Residual risk:** If Jira's search index lags longer than the cooldown after an ambiguous create, a duplicate is
+  still possible; the label makes it easy to find and merge.
+
+### D-26 Database-managed catalogue
+YAML files seed missing keys and newer versions of shipped items nobody edited; user edits create new immutable versions
+(`source = USER`) that seeds never overwrite. Deactivation hides an item from new runs; there is no hard delete. Runs
+execute from their stored snapshot, so later edits never change history.
+
+### D-27 Severity and priority overrides
+Rule output is kept as `suggested_*`; current values can be changed independently by reviewers with an optional reason,
+audited in `review_event` (field, old, new, reason). Setting a value back to the suggestion clears the override flag.
+Overrides are carried to the same fingerprint in later runs of the same app.
+
+### D-28 External websites
+`TargetPolicy` accepts only http(s) URLs without user-info, HTTPS unless `TARGET_ALLOW_HTTP`, hosts that resolve
+exclusively to public addresses (loopback, private, link-local, CGNAT, TEST-NET, ULA, multicast, IPv4-mapped and
+metadata names refused). The reachability check and the browser follow redirects one hop at a time and re-check each
+hop. Sub-resources from other public hosts load (pages need their CDNs); main-frame navigation off the site is blocked
+and recorded. Irreversible controls, password and payment fields are refused; only synthetic data is typed. AI on real
+sites requires `AI_ALLOW_NON_SYNTHETIC=true`. The trusted local-demo list (`agent.allowed-hosts`) bypasses the
+public-address rule, so its entries are `host:port`; Docker lists only `demo-app:8081`.
+- **Residual risk:** DNS rebinding between the check and Chromium's own resolution is not fully closed (the browser
+  resolves names itself). A container egress policy would close it; not configured here.
+
+### D-29 Demo targets resume navigation (Chromium Private Network Access)
+Fulfilling main-frame documents through `route.fulfill` made Chromium treat them as public, which then blocked their
+private-network CSS/JS (all personas abandoned at the start page in Docker). Registered demo targets therefore use normal
+navigation with the origin allowlist; the hop-by-hop fetch-and-fulfill redirect check is used for external targets only.
+
+### D-30 Visual design
+Flat, Hexaware-inspired look with a red accent (`#c8102e`), no logos or brand assets. The exact Hexaware brand values were
+not verified against an official source. Light and dark themes (stored per browser, OS preference by default, applied
+before first paint).
+
+### D-31 Journey helper naming
+`JourneyDefinition.isGoal()` was serialized by Jackson as a `goal` property, overwriting the goal text in stored
+journeys, API responses and run snapshots (found during UI verification). Helpers are now `goalJourney()` /
+`exploreJourney()`; `@JsonIgnore` was not usable because it ignores the whole `goal` property. Migration V6 removes the
+corrupted values and re-seeds shipped journeys; goal text in older user-created journeys and old run snapshots cannot
+be recovered.

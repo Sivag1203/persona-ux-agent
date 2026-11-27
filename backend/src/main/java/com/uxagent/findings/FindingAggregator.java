@@ -17,6 +17,7 @@ import com.uxagent.catalog.JourneyDefinition;
 import com.uxagent.evaluation.EvaluationStore;
 import com.uxagent.evaluation.EvaluationStore.Observation;
 import com.uxagent.evaluation.EvaluationStore.Run;
+import com.uxagent.target.TargetService;
 
 /**
  * Turns stored observations into deduplicated findings. Observation first, finding second: a finding cannot exist
@@ -27,16 +28,30 @@ import com.uxagent.evaluation.EvaluationStore.Run;
 public class FindingAggregator {
 
     /** Observation types that are recorded for audit but are not UX findings. */
-    static final Set<String> NOT_FINDINGS = Set.of("SEC-BLOCKED-REQUEST", "A11Y-SCAN-ERROR", "AI-NOTE-REJECTED");
+    static final Set<String> NOT_FINDINGS = Set.of("SEC-BLOCKED-REQUEST", "SEC-BLOCKED-NAVIGATION", "SITE-BLOCKED", "A11Y-SCAN-ERROR",
+            "AI-NOTE-REJECTED");
 
     private final EvaluationStore store;
     private final FindingStore findings;
     private final CatalogService catalog;
+    private final TargetService targets;
 
-    public FindingAggregator(EvaluationStore store, FindingStore findings, CatalogService catalog) {
+    public FindingAggregator(EvaluationStore store, FindingStore findings, CatalogService catalog, TargetService targets) {
         this.store = store;
         this.findings = findings;
         this.catalog = catalog;
+        this.targets = targets;
+    }
+
+    /** Suggested fix urgency from the documented priority score (P0 immediate … P3 low urgency). */
+    public static String suggestedPriority(double score) {
+        if (score >= 45) {
+            return "P0";
+        }
+        if (score >= 34) {
+            return "P1";
+        }
+        return score >= 24 ? "P2" : "P3";
     }
 
     record Group(String ruleId, String journeyKey, String scope, List<Observation> observations) {
@@ -61,9 +76,16 @@ public class FindingAggregator {
             groups.computeIfAbsent(key, k -> new Group(rule, run.journeyKey(), scope, new ArrayList<>())).observations().add(o);
         }
         int created = 0;
+        String appName = store.findEvaluation(evaluationId).flatMap(e -> targets.find(e.targetVersionId()))
+                .map(TargetService.TargetVersion::appName).orElse("");
         for (Group g : groups.values()) {
-            FindingStore.NewFinding nf = build(evaluationId, g, runById, personasInEvaluation);
+            FindingStore.NewFinding nf = build(evaluationId, g, runById, personasInEvaluation, appName);
             long id = findings.insertIfAbsent(nf);
+            // Same issue seen in an earlier run of the same application: mark as recurring and carry reviewer overrides,
+            // so a rerun never silently replaces a human severity/priority decision with rule output.
+            findings.previousOccurrence(nf.fingerprint(), nf.journeyKey(), appName, evaluationId).ifPresent(prev ->
+                    findings.markRecurring(id, prev.id(), prev.severity(), prev.severityOverridden(), prev.priority(),
+                            prev.priorityOverridden()));
             for (Observation o : g.observations()) {
                 Run run = runById.get(o.runId());
                 findings.addEvidence(id, o.id(), o.runId(), run.personaKey(), o.stepSeq());
@@ -104,7 +126,7 @@ public class FindingAggregator {
         };
     }
 
-    FindingStore.NewFinding build(UUID evaluationId, Group g, Map<UUID, Run> runById, Set<String> personasInEvaluation) {
+    FindingStore.NewFinding build(UUID evaluationId, Group g, Map<UUID, Run> runById, Set<String> personasInEvaluation, String appName) {
         List<Observation> obs = g.observations();
         Observation first = obs.get(0);
         JourneyDefinition journey = catalog.journey(g.journeyKey()).orElse(null);
@@ -168,9 +190,11 @@ public class FindingAggregator {
         breakdown.put("confidenceAdjustment", confAdj);
         breakdown.put("formula", "severityWeight×10 + 5×personaRatio + 3×primaryJourney + 2×milestonePage + confidenceAdj(−2…+2)");
         breakdown.put("pages", pages);
+        double rounded = Math.round(score * 100) / 100.0;
+        breakdown.put("suggestedPriority", suggestedPriority(rounded) + " (P0 ≥ 45, P1 ≥ 34, P2 ≥ 24, else P3)");
         return new FindingStore.NewFinding(evaluationId, fingerprint(g), g.journeyKey(), pages.isEmpty() ? null : pages.get(0), title,
-                category, g.ruleId(), wcag, description, impact, fix, severity, Math.round(score * 100) / 100.0, breakdown,
-                confidence, tier, personas, obs.size());
+                category, g.ruleId(), wcag, description, impact, fix, severity, suggestedPriority(rounded), rounded, breakdown,
+                confidence, tier, personas, obs.size(), FindingStore.correlationKey(appName, g.journeyKey(), fingerprint(g)));
     }
 
     static String escalate(String rule, String severity, List<Observation> obs) {

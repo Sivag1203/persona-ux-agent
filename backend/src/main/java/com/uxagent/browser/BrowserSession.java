@@ -62,7 +62,82 @@ public final class BrowserSession implements AutoCloseable {
     public record Options(boolean headless, Duration actionTimeout, Duration navigationTimeout) {
     }
 
-    private BrowserSession(PersonaDefinition persona, OriginGuard guard, Function<String, String> pageKeyResolver, Options o) {
+    private volatile String lastAllowedUrl;
+    private volatile String leftTargetUrl;
+
+    /**
+     * Request filter. Target-origin requests pass. Main-frame navigations are fetched with redirects disabled so every
+     * redirect hop is checked against the target origin before the browser follows it. Other requests (images, fonts,
+     * scripts, frames) pass only for external targets and only to public hosts; everything else is aborted and logged.
+     */
+    private void handleRoute(com.microsoft.playwright.Route route, OriginGuard guard, java.util.function.Predicate<String> publicHost) {
+        com.microsoft.playwright.Request req = route.request();
+        String url = req.url();
+        boolean mainFrameNavigation = false;
+        try {
+            mainFrameNavigation = req.isNavigationRequest() && req.frame().parentFrame() == null;
+        } catch (PlaywrightException ignored) {
+            // service-worker or detached-frame requests have no frame: treat as sub-resources
+        }
+        if (guard.allows(url)) {
+            // Local demo targets (publicHost == null) navigate normally: a document delivered through route.fulfill is treated by
+            // Chromium's Private Network Access rules as public, which then blocks its own sub-resources on a private network
+            // (e.g. inside Docker). Off-origin redirects there are caught by the main-frame navigation watcher instead.
+            if (!mainFrameNavigation || publicHost == null) {
+                route.resume();
+                return;
+            }
+            try {
+                com.microsoft.playwright.APIResponse resp = route.fetch(new com.microsoft.playwright.Route.FetchOptions().setMaxRedirects(0));
+                if (resp.status() >= 300 && resp.status() < 400) {
+                    String location = resp.headers().get("location");
+                    String next = location == null ? null : java.net.URI.create(url).resolve(location).toString();
+                    if (next != null && !guard.allows(next)) {
+                        blockedRequests.add(next);
+                        events.add("blocked redirect to " + next);
+                        route.abort("blockedbyclient");
+                        return;
+                    }
+                }
+                route.fulfill(new com.microsoft.playwright.Route.FulfillOptions().setResponse(resp));
+            } catch (RuntimeException e) {
+                route.abort("failed");
+            }
+            return;
+        }
+        if (!mainFrameNavigation && publicHost != null && (url.startsWith("https://") || url.startsWith("http://"))) {
+            try {
+                if (publicHost.test(java.net.URI.create(url).getHost())) {
+                    route.resume();
+                    return;
+                }
+            } catch (IllegalArgumentException ignored) {
+                // malformed URL: block below
+            }
+        }
+        blockedRequests.add(url);
+        route.abort("blockedbyclient");
+    }
+
+    /** True when the main frame ended up outside the target (e.g. a link or script navigated away). */
+    public boolean leftTarget() {
+        String url = page.url();
+        return leftTargetUrl != null || url.startsWith("chrome-error:") || (!url.equals("about:blank") && !guard.allows(url));
+    }
+
+    /** Returns to the last page on the target and reports where the browser tried to go. */
+    public String returnToTarget() {
+        String left = leftTargetUrl != null ? leftTargetUrl : page.url();
+        leftTargetUrl = null;
+        if (lastAllowedUrl != null) {
+            page.navigate(lastAllowedUrl);
+            page.waitForLoadState(LoadState.DOMCONTENTLOADED);
+        }
+        return left;
+    }
+
+    private BrowserSession(PersonaDefinition persona, OriginGuard guard, Function<String, String> pageKeyResolver, Options o,
+            java.util.function.Predicate<String> publicSubresourceHost) {
         this.guard = guard;
         this.pageKeyResolver = pageKeyResolver;
         this.actionTimeout = o.actionTimeout();
@@ -82,16 +157,19 @@ public final class BrowserSession implements AutoCloseable {
             this.context = browser.newContext(ctx);
             context.setDefaultTimeout(o.actionTimeout().toMillis());
             context.setDefaultNavigationTimeout(o.navigationTimeout().toMillis());
-            context.route("**/*", route -> {
-                String url = route.request().url();
+            context.route("**/*", route -> handleRoute(route, guard, publicSubresourceHost));
+            this.page = context.newPage();
+            page.onFrameNavigated(frame -> {
+                if (frame != page.mainFrame()) {
+                    return;
+                }
+                String url = frame.url();
                 if (guard.allows(url)) {
-                    route.resume();
-                } else {
-                    blockedRequests.add(url);
-                    route.abort("blockedbyclient");
+                    lastAllowedUrl = url;
+                } else if (!url.startsWith("chrome-error:")) {
+                    leftTargetUrl = url;
                 }
             });
-            this.page = context.newPage();
             context.onPage(p -> {
                 if (p != page) {
                     events.add("popup closed: " + p.url());
@@ -123,9 +201,16 @@ public final class BrowserSession implements AutoCloseable {
         }
     }
 
+    /** Strict session: only the target origin may be contacted (demo targets). */
     public static BrowserSession open(PersonaDefinition persona, OriginGuard guard, Function<String, String> pageKeyResolver,
             Options options) {
-        return new BrowserSession(persona, guard, pageKeyResolver, options);
+        return new BrowserSession(persona, guard, pageKeyResolver, options, null);
+    }
+
+    /** External-site session: navigation stays on the target origin; sub-resources only from hosts the predicate accepts. */
+    public static BrowserSession open(PersonaDefinition persona, OriginGuard guard, Function<String, String> pageKeyResolver,
+            Options options, java.util.function.Predicate<String> publicSubresourceHost) {
+        return new BrowserSession(persona, guard, pageKeyResolver, options, publicSubresourceHost);
     }
 
     // ---- navigation & observation --------------------------------------------------------------------------
@@ -134,8 +219,24 @@ public final class BrowserSession implements AutoCloseable {
         if (!guard.allows(url)) {
             throw new IllegalArgumentException("URL not on the target allowlist: " + url);
         }
-        page.navigate(url);
+        com.microsoft.playwright.Response response;
+        try {
+            response = page.navigate(url);
+        } catch (PlaywrightException e) {
+            if (String.valueOf(e.getMessage()).contains("ERR_BLOCKED_BY_CLIENT")) {
+                throw new IllegalStateException("The start page redirected outside the allowed site ("
+                        + (blockedRequests.isEmpty() ? url : blockedRequests.get(blockedRequests.size() - 1)) + ")");
+            }
+            throw new IllegalStateException("The start page could not be opened: " + shortMessage(e));
+        }
         page.waitForLoadState(LoadState.DOMCONTENTLOADED);
+        if (leftTarget()) {
+            throw new IllegalStateException("The start page redirected outside the allowed site ("
+                    + (leftTargetUrl != null ? leftTargetUrl : (blockedRequests.isEmpty() ? page.url() : blockedRequests.get(blockedRequests.size() - 1))) + ")");
+        }
+        if (response != null && response.status() >= 400) {
+            throw new IllegalStateException("The start page returned HTTP " + response.status());
+        }
     }
 
     public PageObservation observe() {
@@ -148,6 +249,40 @@ public final class BrowserSession implements AutoCloseable {
 
     public byte[] screenshot() {
         return page.screenshot(new Page.ScreenshotOptions().setType(ScreenshotType.JPEG).setQuality(72));
+    }
+
+    public record FullPage(byte[] jpeg, int width, int height) {
+    }
+
+    /** Full-page evidence image plus the page size in CSS pixels (for scaling annotation boxes). */
+    public FullPage fullPageScreenshot() {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> size = (Map<String, Object>) page.evaluate(
+                "() => ({w: Math.max(document.documentElement.scrollWidth, window.innerWidth), h: Math.max(document.documentElement.scrollHeight, window.innerHeight)})");
+        byte[] bytes = page.screenshot(new Page.ScreenshotOptions().setType(ScreenshotType.JPEG).setQuality(70).setFullPage(true));
+        return new FullPage(bytes, ((Number) size.get("w")).intValue(), ((Number) size.get("h")).intValue());
+    }
+
+    /** Page-coordinate boxes for CSS selectors (null entries for selectors that no longer match). */
+    @SuppressWarnings("unchecked")
+    public List<Map<String, Object>> boxesFor(List<String> selectors) {
+        if (selectors.isEmpty()) {
+            return List.of();
+        }
+        try {
+            return (List<Map<String, Object>>) page.evaluate("""
+                    (sels) => sels.map(s => {
+                      try {
+                        const el = document.querySelector(s);
+                        if (!el) return null;
+                        const r = el.getBoundingClientRect();
+                        if (r.width === 0 && r.height === 0) return null;
+                        return {x: Math.round(r.x + window.scrollX), y: Math.round(r.y + window.scrollY), w: Math.round(r.width), h: Math.round(r.height)};
+                      } catch (e) { return null; }
+                    })""", selectors);
+        } catch (PlaywrightException e) {
+            return List.of();
+        }
     }
 
     public boolean selectorPresent(String selector) {

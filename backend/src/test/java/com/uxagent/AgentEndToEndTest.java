@@ -126,8 +126,15 @@ class AgentEndToEndTest {
                 assertThat(findings.evidence(f.id())).allSatisfy(e -> assertThat(e.data()).containsKeys("ruleId", "nodes", "artifactId"));
             }
         }
+        // Default order: human-controlled priority (P0 first), then severity.
+        List<String> sev = List.of("CRITICAL", "HIGH", "MEDIUM", "LOW");
         for (int i = 1; i < list.size(); i++) {
-            assertThat(list.get(i).priorityScore()).isLessThanOrEqualTo(list.get(i - 1).priorityScore());
+            Finding prev = list.get(i - 1);
+            Finding cur = list.get(i);
+            assertThat(cur.priority().compareTo(prev.priority())).isGreaterThanOrEqualTo(0);
+            if (cur.priority().equals(prev.priority())) {
+                assertThat(sev.indexOf(cur.severity())).isGreaterThanOrEqualTo(sev.indexOf(prev.severity()));
+            }
         }
     }
 
@@ -213,9 +220,68 @@ class AgentEndToEndTest {
     @Test
     void invalidRequestsAreRejectedWithClearMessages() {
         assertThatThrownBy(() -> evaluations.create(new EvaluationService.CreateRequest(targetA.id(), List.of("purchase"), List.of("nobody"), "scripted")))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Unknown persona");
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Unknown or inactive persona");
         assertThatThrownBy(() -> targets.create("Evil", "x", "http://169.254.169.254/", true))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("allowed-hosts");
+    }
+
+    @Autowired com.uxagent.findings.EvidenceAnnotator annotator;
+    @Autowired com.uxagent.evaluation.ReplayService replay;
+
+    @Test
+    void evidenceHighlightsUseOnlyMeasuredLocations() throws Exception {
+        List<Finding> list = findings.list(evalA, null);
+        Finding noFeedback = list.stream().filter(f -> f.ruleId().equals("FR-02")).findFirst().orElseThrow();
+        var views = findings.evidence(noFeedback.id()).stream().map(e -> annotator.view(e, e.type(), e.targetDescriptor())).toList();
+        assertThat(views).anySatisfy(v -> {
+            assertThat(v.annotation().pinpointed()).isTrue();
+            assertThat(v.annotation().space()).isEqualTo("viewport");
+            assertThat(v.annotation().boxes()).isNotEmpty();
+            assertThat(v.explanation()).contains("Nothing visibly happened").contains("Add to cart");
+        });
+        Finding contrast = list.stream().filter(f -> f.ruleId().equals("AXE:color-contrast") && pages(f).contains("product")).findFirst().orElseThrow();
+        var cv = annotator.view(findings.evidence(contrast.id()).get(0), "AXE:color-contrast", null);
+        assertThat(cv.annotation().pinpointed()).isTrue();
+        assertThat(cv.annotation().space()).isEqualTo("page");
+        var image = store.findArtifact(cv.annotation().imageArtifactId()).orElseThrow();
+        assertThat(image.kind()).isEqualTo("EVIDENCE_FULLPAGE");
+        assertThat(artifacts.fileOf(image)).isPresent();
+        Finding wording = list.stream().filter(f -> f.ruleId().equals("LANG-UNCLEAR-WORDING")).findFirst().orElseThrow();
+        var wv = annotator.view(findings.evidence(wording.id()).get(0), "LANG-UNCLEAR-WORDING", null);
+        assertThat(wv.annotation().pinpointed()).isFalse();
+        assertThat(wv.annotation().boxes()).isEmpty();
+        assertThat(wv.annotation().note()).contains("could not be pinpointed");
+    }
+
+    @Test
+    void replayStepsExplainWhatHappenedInPlainLanguage() {
+        var run = store.runsOf(evalA).stream().filter(r -> r.personaKey().equals("first-time-cautious")).findFirst().orElseThrow();
+        @SuppressWarnings("unchecked")
+        var steps = (List<com.uxagent.evaluation.ReplayService.StepView>) replay.replay(run.id()).get("steps");
+        assertThat(steps).anySatisfy(s -> {
+            assertThat(s.action()).isEqualTo("Click “Add to cart”");
+            assertThat(s.result()).isEqualTo("NO_RESPONSE");
+        });
+        assertThat(steps).anySatisfy(s -> assertThat(s.issues()).anySatisfy(i -> assertThat(i.findingPublicId()).startsWith("UXF-")));
+        assertThat(steps).noneMatch(s -> s.action().matches(".*\\be\\d+\\b.*"));
+        assertThat(steps.get(steps.size() - 1).result()).isEqualTo("COMPLETED");
+    }
+
+    @Test
+    void reviewerOverridesCarryOverToLaterRunsOfTheSameApp() {
+        Finding original = findings.list(evalA, null).stream().filter(f -> f.ruleId().equals("FR-02")).findFirst().orElseThrow();
+        reviews.classify(original.id(), new ReviewService.ClassificationRequest("LOW", "P3", "Known, accepted for this release", "Lee",
+                findings.find(original.id()).orElseThrow().version()));
+        UUID rerun = evaluations.create(new EvaluationService.CreateRequest(targetA.id(), List.of("purchase"),
+                List.of("first-time-cautious"), "scripted", "Re-run for carry-over")).id();
+        await(rerun);
+        Finding again = findings.list(rerun, null).stream().filter(f -> f.fingerprint().equals(original.fingerprint())).findFirst().orElseThrow();
+        assertThat(again.occurrence()).isEqualTo("RECURRING");
+        assertThat(again.previousFindingId()).isEqualTo(original.id());
+        assertThat(again.severity()).isEqualTo("LOW");
+        assertThat(again.severityOverridden()).isTrue();
+        assertThat(again.priority()).isEqualTo("P3");
+        assertThat(again.suggestedSeverity()).isEqualTo(original.suggestedSeverity());
     }
 
     @SuppressWarnings("unchecked")

@@ -1,6 +1,8 @@
 key: purchase
 # v2: go-to-cart no longer matches "Add to cart" buttons.
-version: 2
+version: 3
+# Scripted intent hints written for the bundled demo shop.
+targetApp: Pinecone Demo Shop
 name: Purchase a product
 primary: true
 goal: Buy one "Trail Water Bottle" and reach the order confirmation.

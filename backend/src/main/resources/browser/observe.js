@@ -145,6 +145,7 @@
     url: location.href, title: document.title, elements, textLines, alerts, headings,
     viewportWidth: vw, viewportHeight: vh,
     scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth,
+    scrollX: Math.round(window.scrollX), scrollY: Math.round(window.scrollY),
     lang: document.documentElement.getAttribute('lang')
   };
 }

@@ -26,7 +26,25 @@ public class TargetService {
     private static final Logger log = LoggerFactory.getLogger(TargetService.class);
 
     public record TargetVersion(long id, String appName, String versionLabel, String baseUrl, List<String> allowedOrigins,
-            boolean syntheticContent, OffsetDateTime createdAt) {
+            boolean syntheticContent, String kind, OffsetDateTime createdAt) {
+
+        public boolean external() {
+            return "EXTERNAL".equals(kind);
+        }
+    }
+
+    /** Registered target for a tester-entered website (one per origin), created on first use. */
+    public TargetVersion findOrCreateExternal(String origin, String createdBy) {
+        String base = origin.endsWith("/") ? origin : origin + "/";
+        return findByBaseUrl(base).orElseGet(() -> {
+            String host = java.net.URI.create(base).getHost();
+            long id = jdbc.sql("""
+                    insert into target_version (app_name, version_label, base_url, allowed_origins, synthetic_content, kind, created_by)
+                    values (:a, 'Website', :u, cast(:o as jsonb), false, 'EXTERNAL', :c) returning id""")
+                    .param("a", host).param("u", base).param("o", json.write(List.of(OriginGuard.originOf(base)))).param("c", createdBy)
+                    .query(Long.class).single();
+            return find(id).orElseThrow();
+        });
     }
 
     private final JdbcClient jdbc;
@@ -96,8 +114,8 @@ public class TargetService {
             throw ApiErrors.badRequest("baseUrl must be an absolute http(s) URL");
         }
         String host = u.getHost().toLowerCase(Locale.ROOT);
-        if (props.allowedHosts().stream().noneMatch(h -> h.equalsIgnoreCase(host))) {
-            throw ApiErrors.badRequest("Host '" + host + "' is not in agent.allowed-hosts " + props.allowedHosts());
+        if (!props.allowsLocal(host, u.getPort(), u.getScheme())) {
+            throw ApiErrors.badRequest("Host '" + host + (u.getPort() == -1 ? "" : ":" + u.getPort()) + "' is not in agent.allowed-hosts " + props.allowedHosts());
         }
         String s = u.toString();
         return s.endsWith("/") ? s : s + "/";
@@ -106,6 +124,6 @@ public class TargetService {
     private TargetVersion map(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
         return new TargetVersion(rs.getLong("id"), rs.getString("app_name"), rs.getString("version_label"),
                 rs.getString("base_url"), json.stringList(rs.getString("allowed_origins")), rs.getBoolean("synthetic_content"),
-                rs.getObject("created_at", OffsetDateTime.class));
+                rs.getString("kind"), rs.getObject("created_at", OffsetDateTime.class));
     }
 }

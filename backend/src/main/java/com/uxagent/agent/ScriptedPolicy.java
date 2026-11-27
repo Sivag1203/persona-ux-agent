@@ -37,7 +37,7 @@ public class ScriptedPolicy implements ActionPolicy {
     record Candidate(Element element, int targetIndex, int domIndex) {
     }
 
-    record PendingExpect(String intentId, String candidateName, String expectedPage, String fromPage) {
+    record PendingExpect(String intentId, String candidateName, String expectedPage, String fromPage, Map<String, Object> annotation) {
     }
 
     static final class FormState {
@@ -149,7 +149,8 @@ public class ScriptedPolicy implements ActionPolicy {
             ctx.evidence.record("FR-02", "MEASURED", ctx.pageKey(), d.targetDescriptor(),
                     "No visible feedback after activating " + d.targetDescriptor() + " (no navigation and no new text within "
                             + ctx.persona.behaviour().feedbackWaitMs() + " ms)",
-                    Map.of("waitedMs", ctx.persona.behaviour().feedbackWaitMs(), "intent", d.intentId()));
+                    Annotations.with(Map.of("waitedMs", ctx.persona.behaviour().feedbackWaitMs(), "intent", d.intentId()),
+                            Annotations.viewport(ctx.observation, ctx.observation.element(String.valueOf(d.action().ref())).stream().toList(), null)));
             if (ctx.persona.behaviour().retryOnNoFeedback() && !retriedNoFeedback.contains(d.intentId()) && !submit) {
                 retryIntent = d.intentId();
             }
@@ -159,8 +160,11 @@ public class ScriptedPolicy implements ActionPolicy {
                 // A control that does nothing cannot achieve this intent; try another candidate next time.
                 misleading.add(d.intentId() + "|" + d.meta().get("candidateName"));
             } else {
+                // Remember where the control was on this step's screenshot, in case it turns out to be misleading.
+                Map<String, Object> ann = Annotations.viewport(ctx.observation,
+                        ctx.observation.element(String.valueOf(d.action().ref())).stream().toList(), ctx.seq);
                 pendingExpect = new PendingExpect(d.intentId(), String.valueOf(d.meta().get("candidateName")), intent.expectPage(),
-                        ctx.pageKey());
+                        ctx.pageKey(), ann);
             }
         }
     }
@@ -204,7 +208,8 @@ public class ScriptedPolicy implements ActionPolicy {
             if (generic && once("FR-08|" + visitKey)) {
                 ctx.evidence.record("FR-08", "HEURISTIC", obs.pageKey(), String.join(" / ", names),
                         "Several similar calls to action could achieve \"" + intent.description() + "\": " + String.join(", ", names),
-                        Map.of("candidates", names, "intent", intent.id()));
+                        Annotations.with(Map.of("candidates", names, "intent", intent.id()),
+                                Annotations.viewport(obs, cands.stream().map(Candidate::element).toList(), null)));
             }
             why = "first-on-page".equals(ctx.persona.behaviour().ambiguityStrategy())
                     ? cands.size() + " similar options (" + String.join(", ", names) + "); " + ctx.persona.name()
@@ -218,7 +223,8 @@ public class ScriptedPolicy implements ActionPolicy {
             ctx.evidence.record("FR-08", "HEURISTIC", obs.pageKey(), chosen.element().descriptor(),
                     "The final, irreversible step uses a generic label " + chosen.element().descriptor()
                             + " that does not say what will happen",
-                    Map.of("candidates", List.of(chosen.element().name()), "intent", intent.id(), "commit", true));
+                    Annotations.with(Map.of("candidates", List.of(chosen.element().name()), "intent", intent.id(), "commit", true),
+                            Annotations.viewport(obs, List.of(chosen.element()), null)));
         }
         if (intent.commit() && ctx.persona.behaviour().requiresTotalBeforeCommit() && ctx.journey.totalPattern() != null
                 && !Pattern.compile(ctx.journey.totalPattern()).matcher(obs.text()).find()) {
@@ -226,7 +232,8 @@ public class ScriptedPolicy implements ActionPolicy {
             if (commitChecked.add(ck)) {
                 ctx.evidence.record("TRUST-MISSING-TOTAL", "HEURISTIC", obs.pageKey(), chosen.element().descriptor(),
                         "No order total is visible before the commit step " + chosen.element().descriptor(),
-                        Map.of("pattern", ctx.journey.totalPattern(), "headings", obs.headings()));
+                        Annotations.with(Map.of("pattern", ctx.journey.totalPattern(), "headings", obs.headings()),
+                                Annotations.viewport(obs, List.of(chosen.element()), null)));
                 return new Decision(Action.scroll(), Decision.SCRIPTED,
                         ctx.persona.name() + " looks for the order total before committing, but none is visible.", "TEMPLATE",
                         intent.id(), false, false, null, Map.of("lookingFor", "total"));
@@ -332,6 +339,7 @@ public class ScriptedPolicy implements ActionPolicy {
 
     private Decision analyzeForm(List<Element> fields, RunContext ctx) {
         List<String> unnecessary = new ArrayList<>();
+        List<Element> unnecessaryElements = new ArrayList<>();
         for (Element f : fields) {
             if (!f.required() || "checkbox".equals(f.type()) || "radio".equals(f.type())) {
                 continue;
@@ -340,14 +348,15 @@ public class ScriptedPolicy implements ActionPolicy {
             boolean essential = dk != null && ctx.journey.essentialData() != null && ctx.journey.essentialData().contains(dk);
             if (!essential) {
                 unnecessary.add(label(f));
+                unnecessaryElements.add(f);
             }
         }
         if (!unnecessary.isEmpty()) {
             ctx.evidence.record("FR-07", "MEASURED", ctx.pageKey(), String.join(", ", unnecessary),
                     unnecessary.size() + " required field(s) are not needed for \"" + ctx.journey.goal() + "\": "
                             + String.join(", ", unnecessary),
-                    Map.of("fields", unnecessary, "essentialData", ctx.journey.essentialData() == null ? List.of()
-                            : ctx.journey.essentialData()));
+                    Annotations.with(Map.of("fields", unnecessary, "essentialData", ctx.journey.essentialData() == null ? List.of()
+                            : ctx.journey.essentialData()), Annotations.viewport(ctx.observation, unnecessaryElements, null)));
             int limit = ctx.persona.behaviour().abandonAfterUnnecessaryFields();
             if (limit > 0 && unnecessary.size() >= limit) {
                 return abandon(ctx.persona.name() + " gives up: " + unnecessary.size()
@@ -371,8 +380,8 @@ public class ScriptedPolicy implements ActionPolicy {
         form.validationErrors++;
         ctx.evidence.record("FR-03", "MEASURED", obs.pageKey(), "form on " + obs.pageKey(),
                 "Validation stopped the form (attempt " + form.validationErrors + "): " + String.join(" | ", errors),
-                Map.of("attempt", form.validationErrors, "messages", errors, "invalidFields",
-                        invalid.stream().map(Element::descriptor).toList()));
+                Annotations.with(Map.of("attempt", form.validationErrors, "messages", errors, "invalidFields",
+                        invalid.stream().map(Element::descriptor).toList()), Annotations.viewport(obs, invalid, null)));
         boolean associated = invalid.stream().anyMatch(e -> e.describedBy() != null && !e.describedBy().isBlank());
         boolean generic = !errors.isEmpty() && errors.stream().allMatch(m -> GENERIC_ERROR.matcher(m.trim()).matches());
         if ((!associated || generic) && once("FR-04|" + obs.pageKey() + "|" + String.join("|", errors))) {
@@ -380,7 +389,8 @@ public class ScriptedPolicy implements ActionPolicy {
                     "Validation message " + (errors.isEmpty() ? "(none visible)" : "\"" + String.join(" / ", errors) + "\"")
                             + (generic ? " does not say what is wrong" : "")
                             + (!associated ? (generic ? " and" : "") + " is not linked to the field that needs fixing" : ""),
-                    Map.of("messages", errors, "generic", generic, "associatedWithField", associated));
+                    Annotations.with(Map.of("messages", errors, "generic", generic, "associatedWithField", associated),
+                            Annotations.viewport(obs, invalid, null)));
         }
         int limit = ctx.persona.behaviour().abandonAfterValidationErrors();
         if (limit > 0 && form.validationErrors >= limit) {
@@ -588,7 +598,7 @@ public class ScriptedPolicy implements ActionPolicy {
             ctx.evidence.record("FR-06", "MEASURED", p.fromPage(), "\"" + p.candidateName() + "\"",
                     "\"" + p.candidateName() + "\" led to '" + now + "' instead of '" + p.expectedPage()
                             + "'; the persona had to go back and try again",
-                    Map.of("expectedPage", p.expectedPage(), "actualPage", now, "intent", p.intentId()));
+                    Annotations.with(Map.of("expectedPage", p.expectedPage(), "actualPage", now, "intent", p.intentId()), p.annotation()));
         }
     }
 

@@ -1,5 +1,7 @@
 key: register
-version: 1
+version: 2
+# Scripted intent hints written for the bundled demo shop.
+targetApp: Pinecone Demo Shop
 name: Create an account
 primary: false
 goal: Create an account and reach the welcome page.

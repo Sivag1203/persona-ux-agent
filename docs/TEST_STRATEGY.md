@@ -4,19 +4,26 @@ Status: Implemented · updated 2026-11-28.
 
 ## As implemented (what actually runs)
 
+Results below are from the run on 2026-11-28 after the product-refinement phase (`mvnw test`: **68 tests, 0 failures,
+0 errors**; dashboard: typecheck exit 0, **14/14** Vitest tests).
+
 | Suite | Location | Scope | Last result |
 |---|---|---|---|
 | `ActionValidatorTest` | backend/src/test/.../agent | Every validator rule (unknown refs, keyboard-only, synthetic data only, options, forbidden names, other origins, keys, Tab budget) | 10/10 pass |
-| `RulesUnitTest` | backend/src/test | Origin guard, page keys, WCAG mapping, axe signatures, language lens, target matching, masking, confidence caps, abandonment rules, severity escalation, JSON array wrapping, quote normalisation, catalogue validation | 14/14 pass |
-| `BackendApplicationTests` | backend/src/test | Context, Flyway migration on PostgreSQL 18 (Testcontainers), shipped catalogue loads | 1/1 pass |
-| `AgentEndToEndTest` | backend/src/test | Real Chromium + demo site + Postgres: ≥3 personas succeed on A and B; ordered steps with SHA-verified screenshots; evidence for every finding; planted-issue detection ≥ 80 %; comparison FIXED/PERSISTENT/NEW; review persistence and 409 on stale version; origin blocking; invalid requests | 8/8 pass |
-| `AiGuidedModeTest` | backend/src/test | Fake model: AI choice validated/labelled and grounded; ungrounded notes discarded; explanations cite real ids; out-of-list choice rejected → labelled fallback; 429 → pause → labelled fallback, run still succeeds | 3/3 pass |
-| Dashboard unit | dashboard/src/*.test.ts(x) | Format helpers, AI/fallback labels, review validation, accessible progress/alert components | 12/12 pass |
-| Manual live checks | — | Docker clean start, live Gemini evaluation, UI review persistence, cancellation, HTML report | see IMPLEMENTATION_STATUS.md |
+| `RulesUnitTest` | backend/src/test | Origin guard, page keys, WCAG mapping, axe signatures, language lens, target matching, masking, confidence caps, abandonment rules, severity escalation, JSON array wrapping, quote normalisation, catalogue validation, port-aware local-demo allow-list | 15/15 pass |
+| `BackendApplicationTests` | backend/src/test | Context, Flyway migrations V1–V6 on PostgreSQL 18 (Testcontainers), catalogue seeding | 1/1 pass |
+| `AgentEndToEndTest` | backend/src/test | Real Chromium + demo site + Postgres: ≥3 personas succeed on A and B; ordered steps with SHA-verified screenshots; evidence for every issue; priority-then-severity order; planted-issue detection ≥ 80 %; comparison; review persistence and 409; origin blocking; invalid requests; **highlights only from measured locations**; **plain-language replay**; **reviewer overrides carried to later runs** | 11/11 pass |
+| `AiGuidedModeTest` | backend/src/test | Fake model: AI choice validated/labelled and grounded; ungrounded notes discarded; explanations cite real ids; out-of-list choice → labelled fallback; 429 → pause → labelled fallback | 3/3 pass |
+| `SecurityAndReviewTest` | backend/src/test | MockMvc: unauthenticated 401 / health open; initial admin from env only; login throttling; role enforcement; CSRF required; severity and priority change independently, persist and are audited; lookup by `UXF-…` id; logout invalidates the session; `/me` returns only application roles; dashboard-origin `PUT` passes CORS (regression) | 9/9 pass |
+| `CatalogExternalAndReportTest` | backend/src/test | Persona/journey create-edit-duplicate-deactivate with history kept; clear validation messages; **journey goal text survives storage, JSON and run snapshots** (regression); scripted journeys bound to their app; malicious/private URLs refused (file/javascript/ftp schemes, user-info, 169.254 metadata, 10/8, 192.168/16, CGNAT, `::1`, IPv6 ULA, IPv4-mapped loopback, 0.0.0.0, metadata and internal names, plain http); preflight messages; cross-site redirects blocked before the browser follows them; irreversible actions and sensitive fields blocked on external sites; explore mode visits several pages without submitting; PDF/XLSX contain persisted issues and decisions with formula escaping; empty reports valid | 11/11 pass |
+| `JiraExportTest` | backend/src/test | Fake Jira server: first export creates one issue, repeats reuse it; reopen + re-accept does not duplicate; rejected issues not exportable; 8 concurrent exports → exactly one create; ambiguous timeout reconciled by search; recurrence in a later run reuses the issue; deleted issue → INVALID_LINK, only Re-link acts; auth/permission/outage errors understandable and harmless | 8/8 pass |
+| Dashboard unit | dashboard/src/*.test.ts(x) | Format helpers, labels, review validation, accessible components | 14/14 pass |
+| Dashboard accessibility (manual, automated scan) | in-app browser + axe-core 4.14.1 | 11 signed-in pages (Overview, Issues, Issue detail, Test runs, New test run, Test run, Replay, Personas, Journeys, Compare, Administration) in light and dark themes, WCAG 2.0–2.2 A/AA tags | 2 rule failures found and fixed (brand link name mismatch; highlight label contrast in dark theme); re-scan of the rebuilt dashboard: 0 violations on all 22 combinations and on the sign-in page |
+| Manual live checks | — | Docker clean start, A/B scripted runs, UI flows in both themes, keyboard focus, exports | see IMPLEMENTATION_STATUS.md |
 
-Not automated (gaps): Playwright E2E of the dashboard UI itself, axe scan of the dashboard, live `@Tag("live-ai")` test
-(no such test was written; live AI was verified manually), DB-down and disk-full failure paths.
-
+Not automated (gaps): Playwright E2E of the dashboard UI (the axe scan above was run by hand through the in-app
+browser), live Jira (no credentials; fake server only), live external-website runs, live `@Tag("live-ai")` test,
+DB-down and disk-full failure paths.
 ---
 Original strategy (kept for reference):
 
@@ -75,7 +82,7 @@ Origin allowlist; artifact path traversal (`../`) rejected; no secret in logs (l
 4. Replay P2 keyboard trace; P1 duplicate add-to-cart evidence visible.
 5. Findings: top 5 are sensible; accept 3, reject 1 with reason, request revision on 1; reload.
 6. Evaluation: Version B same config → comparison shows FIXED / PERSISTENT / NEW.
-7. (If built) Jira dry-run preview.
+7. Accept an issue and export it to Jira (only with real Jira credentials; otherwise state that only the fake-server tests ran).
 8. Repeat with `AI_MODE=fixture` to confirm the safety net works.
 Pass = all steps without manual DB edits, three times.
 

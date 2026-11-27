@@ -15,12 +15,14 @@ public record PageObservation(
         int viewportHeight,
         int scrollWidth,
         int clientWidth,
+        int scrollX,
+        int scrollY,
         String lang,
         String pageKey) {
 
     public PageObservation withPageKey(String key) {
         return new PageObservation(url, title, elements, textLines, alerts, headings, viewportWidth, viewportHeight,
-                scrollWidth, clientWidth, lang, key);
+                scrollWidth, clientWidth, scrollX, scrollY, lang, key);
     }
 
     public Optional<Element> element(String ref) {

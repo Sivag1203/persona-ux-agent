@@ -48,8 +48,19 @@ public final class DemoSiteServer implements AutoCloseable {
         return "http://localhost:" + server.getAddress().getPort() + "/" + variant + "/";
     }
 
+    /** Host headers of every request received (to prove a blocked redirect target was never contacted). */
+    public final java.util.List<String> hosts = new java.util.concurrent.CopyOnWriteArrayList<>();
+
     private void handle(HttpExchange ex) throws IOException {
         String path = ex.getRequestURI().getPath();
+        hosts.add(String.valueOf(ex.getRequestHeaders().getFirst("Host")) + path);
+        if (path.equals("/a/redirect-away.html")) {
+            // Same server, different origin (127.0.0.1 vs localhost): must be treated as another site.
+            ex.getResponseHeaders().set("Location", "http://127.0.0.1:" + server.getAddress().getPort() + "/b/secret.html");
+            ex.sendResponseHeaders(302, -1);
+            ex.close();
+            return;
+        }
         if (path.equals("/api/support") && ex.getRequestMethod().equals("POST")) {
             ex.getRequestBody().readAllBytes();
             send(ex, 200, "application/json", "{\"ticket\":\"T-1234\"}".getBytes(StandardCharsets.UTF_8));

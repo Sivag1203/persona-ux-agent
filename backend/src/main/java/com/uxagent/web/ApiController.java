@@ -28,6 +28,7 @@ import com.uxagent.catalog.JourneyDefinition;
 import com.uxagent.catalog.PersonaDefinition;
 import com.uxagent.common.ApiErrors;
 import com.uxagent.evaluation.EvaluationService;
+import com.uxagent.evaluation.TestRunService;
 import com.uxagent.evaluation.EvaluationStore;
 import com.uxagent.evaluation.EvaluationStore.Evaluation;
 import com.uxagent.evaluation.EvaluationStore.Run;
@@ -48,9 +49,17 @@ public class ApiController {
     private final FindingStore findings;
     private final ArtifactStore artifacts;
     private final SystemStatusService status;
+    private final com.uxagent.overview.OverviewService overview;
+    private final com.uxagent.evaluation.ReplayService replay;
+    private final com.uxagent.evaluation.TestRunService testRuns;
+    private final CurrentUser currentUser;
 
     public ApiController(CatalogService catalog, TargetService targets, EvaluationService evaluations, EvaluationStore store,
-            FindingStore findings, ArtifactStore artifacts, SystemStatusService status) {
+            FindingStore findings, ArtifactStore artifacts, SystemStatusService status,
+            com.uxagent.overview.OverviewService overview, com.uxagent.evaluation.ReplayService replay,
+            com.uxagent.evaluation.TestRunService testRuns, CurrentUser currentUser) {
+        this.testRuns = testRuns;
+        this.currentUser = currentUser;
         this.catalog = catalog;
         this.targets = targets;
         this.evaluations = evaluations;
@@ -58,33 +67,13 @@ public class ApiController {
         this.findings = findings;
         this.artifacts = artifacts;
         this.status = status;
+        this.overview = overview;
+        this.replay = replay;
     }
 
     @GetMapping("/system/status")
     public Map<String, Object> systemStatus() {
         return status.status();
-    }
-
-    // ---- catalogue ----
-
-    @GetMapping("/personas")
-    public Collection<PersonaDefinition> personas() {
-        return catalog.personas();
-    }
-
-    @GetMapping("/personas/{key}")
-    public PersonaDefinition persona(@PathVariable String key) {
-        return catalog.persona(key).orElseThrow(() -> ApiErrors.notFound("Persona " + key));
-    }
-
-    @GetMapping("/journeys")
-    public Collection<JourneyDefinition> journeys() {
-        return catalog.journeys();
-    }
-
-    @GetMapping("/journeys/{key}")
-    public JourneyDefinition journey(@PathVariable String key) {
-        return catalog.journey(key).orElseThrow(() -> ApiErrors.notFound("Journey " + key));
     }
 
     // ---- targets ----
@@ -124,6 +113,33 @@ public class ApiController {
         return view(store.findEvaluation(id).orElseThrow(() -> ApiErrors.notFound("Evaluation")));
     }
 
+    @PostMapping("/test-runs/preflight")
+    public TestRunService.Preflight preflight(@RequestBody TestRunService.TestRunRequest req) {
+        return testRuns.preflight(req, currentUser.nameOr("system"));
+    }
+
+    @PostMapping("/test-runs")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public Map<String, Object> startTestRun(@RequestBody TestRunService.TestRunRequest req) {
+        return view(testRuns.start(req, currentUser.nameOr("system")));
+    }
+
+    @PostMapping("/evaluations/{id}/rerun")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public Map<String, Object> rerun(@PathVariable UUID id) {
+        return view(evaluations.rerun(id));
+    }
+
+    @GetMapping("/overview")
+    public Map<String, Object> overview() {
+        return overview.summary();
+    }
+
+    @GetMapping("/runs/{id}/replay")
+    public Map<String, Object> replay(@PathVariable UUID id) {
+        return replay.replay(id);
+    }
+
     @PostMapping("/evaluations/{id}/cancel")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public void cancel(@PathVariable UUID id) {
@@ -139,6 +155,7 @@ public class ApiController {
     private Map<String, Object> view(Evaluation e) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", e.id());
+        m.put("name", e.name());
         m.put("status", e.status());
         m.put("mode", e.mode());
         m.put("target", targets.find(e.targetVersionId()).orElse(null));

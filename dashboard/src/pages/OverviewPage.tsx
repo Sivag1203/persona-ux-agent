@@ -1,98 +1,165 @@
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api';
-import { Empty, ErrorBox, Loading, StatusBadge } from '../components';
+import { useAuth } from '../auth';
+import { Empty, ErrorBox, Icon, Loading, PageHead, PriorityBadge, ReviewBadge, RunBadge, SeverityBadge } from '../components';
 import { formatDate } from '../format';
 
 export function OverviewPage() {
-  const status = useQuery({ queryKey: ['status'], queryFn: api.status, refetchInterval: 15000 });
-  const evaluations = useQuery({ queryKey: ['evaluations'], queryFn: api.evaluations, refetchInterval: 5000 });
+  const { hasRole } = useAuth();
+  const overview = useQuery({ queryKey: ['overview'], queryFn: api.overview, refetchInterval: 10000 });
+  const runs = useQuery({ queryKey: ['evaluations'], queryFn: api.evaluations, refetchInterval: 8000 });
+
+  if (overview.isPending) return <Loading />;
+  if (overview.isError) return <ErrorBox error={overview.error} />;
+  const o = overview.data;
+  const noData = o.totalRuns === 0;
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Overview</h1>
-          <p className="lead">
-            Run personas through real browser journeys, inspect evidence-backed findings, and review them.
+      <PageHead title="Overview" lead="What needs attention across your UX test runs." />
+      {noData ? (
+        <Empty title="No UX test runs yet">
+          <p>
+            Start with the bundled <strong>Pinecone Demo Shop</strong>: choose a journey and a few personas, then watch each persona work through it in a
+            real browser.
           </p>
-        </div>
-        <Link className="btn btn-primary" to="/evaluations/new">
-          New evaluation
-        </Link>
-      </div>
+          {hasRole('TESTER') && (
+            <Link className="btn btn-primary" to="/test-runs/new">
+              <Icon name="plus" /> New UX test run
+            </Link>
+          )}
+        </Empty>
+      ) : (
+        <>
+          <section aria-label="Issue summary" className="metrics">
+            <Link className="metric alert" to="/issues?status=OPEN">
+              <div className="metric-value">{o.needsReview}</div>
+              <div className="metric-label">Issues awaiting review</div>
+            </Link>
+            <Link className="metric" to="/issues?priority=P0">
+              <div className="metric-value">{o.highPriorityOpen}</div>
+              <div className="metric-label">Open P0/P1 issues</div>
+            </Link>
+            <Link className="metric" to="/issues">
+              <div className="metric-value">{o.openIssues}</div>
+              <div className="metric-label">Open issues (not rejected or fixed)</div>
+            </Link>
+            <Link className="metric" to="/issues?status=ACCEPTED">
+              <div className="metric-value">{o.acceptedNotFixed}</div>
+              <div className="metric-label">Accepted, not yet fixed</div>
+            </Link>
+            <Link className="metric" to="/test-runs">
+              <div className="metric-value">{o.activeRuns}</div>
+              <div className="metric-label">Test runs in progress</div>
+            </Link>
+          </section>
+          <p className="muted small" style={{ marginTop: -8 }}>
+            Counts use the latest finished test run of each target, so re-running a test does not double-count issues.
+          </p>
 
-      <section aria-labelledby="status-h" className="panel">
-        <h2 id="status-h">System status</h2>
-        {status.isPending && <Loading what="Checking services" />}
-        {status.isError && <ErrorBox error={status.error} />}
-        {status.data && (
-          <>
-            <ul className="checks">
-              {status.data.checks.map((c) => (
-                <li key={c.name}>
-                  <StatusBadge status={c.status} /> <strong>{c.name}</strong> <span className="muted">{c.detail}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="muted small">
-              AI: {status.data.ai.configured ? 'configured' : 'not configured'} · action model {status.data.ai.actionModel} ·{' '}
-              {status.data.ai.callsToday} of {status.data.ai.callsPerDay} daily calls used ({status.data.ai.remainingToday} left) ·
-              default mode {status.data.ai.defaultMode}
-              {status.data.ai.lastError ? ` · last AI problem: ${status.data.ai.lastError}` : ''}
-            </p>
-          </>
-        )}
-      </section>
+          <div className="grid-2">
+            <section className="panel" aria-labelledby="top-h">
+              <div className="panel-head">
+                <h2 id="top-h">Highest-priority open issues</h2>
+                <Link to="/issues">All issues</Link>
+              </div>
+              {o.topIssues.length === 0 ? (
+                <p className="muted">No open issues in the latest runs.</p>
+              ) : (
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th scope="col">ID</th>
+                        <th scope="col">Issue</th>
+                        <th scope="col">Priority</th>
+                        <th scope="col">Severity</th>
+                        <th scope="col">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {o.topIssues.map((i) => (
+                        <tr key={i.id}>
+                          <td>
+                            <Link to={`/issues/${i.publicId}`}>{i.publicId}</Link>
+                          </td>
+                          <td className="title-cell">
+                            <Link to={`/issues/${i.publicId}`}>{i.title}</Link>
+                          </td>
+                          <td>
+                            <PriorityBadge priority={i.priority} />
+                          </td>
+                          <td>
+                            <SeverityBadge severity={i.severity} />
+                          </td>
+                          <td>
+                            <ReviewBadge status={i.status} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
 
-      <section aria-labelledby="recent-h" className="panel">
-        <h2 id="recent-h">Recent evaluations</h2>
-        {evaluations.isPending && <Loading />}
-        {evaluations.isError && <ErrorBox error={evaluations.error} />}
-        {evaluations.data && evaluations.data.length === 0 && (
-          <Empty>
-            No evaluations yet. <Link to="/evaluations/new">Start the first one</Link>.
-          </Empty>
-        )}
-        {evaluations.data && evaluations.data.length > 0 && (
-          <table className="table">
-            <thead>
-              <tr>
-                <th scope="col">Started</th>
-                <th scope="col">Target</th>
-                <th scope="col">Journeys</th>
-                <th scope="col">Mode</th>
-                <th scope="col">Runs</th>
-                <th scope="col">Status</th>
-                <th scope="col">Findings</th>
-              </tr>
-            </thead>
-            <tbody>
-              {evaluations.data.map((e) => {
-                const ok = e.runs.filter((r) => r.status === 'SUCCEEDED').length;
-                const total = Object.values(e.findingCounts).reduce((a, b) => a + b, 0);
-                return (
-                  <tr key={e.id}>
-                    <td>
-                      <Link to={`/evaluations/${e.id}`}>{formatDate(e.createdAt)}</Link>
-                    </td>
-                    <td>{e.target ? `${e.target.appName} ${e.target.versionLabel}` : '—'}</td>
-                    <td>{e.journeyKeys.join(', ')}</td>
-                    <td>{e.mode}</td>
-                    <td>
-                      {ok}/{e.runs.length} succeeded
-                    </td>
-                    <td>
-                      <StatusBadge status={e.status} />
-                    </td>
-                    <td>{e.findingsStatus === 'READY' ? <Link to={`/evaluations/${e.id}/findings`}>{total} findings</Link> : e.findingsStatus}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </section>
+            <section className="panel" aria-labelledby="act-h">
+              <h2 id="act-h">Recent activity</h2>
+              {o.activity.length === 0 ? (
+                <p className="muted">No activity yet.</p>
+              ) : (
+                <ul className="history">
+                  {o.activity.map((a, idx) => (
+                    <li key={idx}>
+                      <Link to={a.link}>{a.text}</Link>
+                      <span className="muted small block">{formatDate(a.at)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+
+          <section className="panel" aria-labelledby="runs-h">
+            <div className="panel-head">
+              <h2 id="runs-h">Recent test runs</h2>
+              <Link to="/test-runs">All test runs</Link>
+            </div>
+            {runs.data && (
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Test run</th>
+                      <th scope="col">Started</th>
+                      <th scope="col">Personas completed</th>
+                      <th scope="col">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {runs.data.slice(0, 6).map((e) => (
+                      <tr key={e.id}>
+                        <td className="title-cell">
+                          <Link to={`/test-runs/${e.id}`}>{e.name ?? `${e.target?.appName ?? 'Target'} — ${e.target?.versionLabel ?? ''}`}</Link>
+                          <span className="muted small block">{e.journeyKeys.join(', ')}</span>
+                        </td>
+                        <td>{formatDate(e.createdAt)}</td>
+                        <td>
+                          {e.runs.filter((r) => r.status === 'SUCCEEDED').length} of {e.runs.length}
+                        </td>
+                        <td>
+                          <RunBadge status={e.status} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </>
+      )}
     </>
   );
 }

@@ -28,7 +28,7 @@ public final class TestData {
                 Map.of("email", "(?i)e-?mail", "phone", "(?i)phone"), List.of("email", "phone"), "N/A",
                 List.of("(?i)delete|follow us"), null,
                 List.of(new JourneyDefinition.Milestone("M1", "Done", new JourneyDefinition.Predicate("done", null, null, null, null, null))),
-                new JourneyDefinition.Predicate("done", null, null, null, null, null), List.of(), List.of());
+                new JourneyDefinition.Predicate("done", null, null, null, null, null), List.of(), List.of(), "scripted", null, null, null);
     }
 
     public static Element el(String ref, String tag, String role, String name) {
@@ -43,6 +43,6 @@ public final class TestData {
 
     public static PageObservation page(String pageKey, List<Element> elements, String... text) {
         return new PageObservation("http://localhost:8081/a/" + pageKey + ".html", pageKey, elements, List.of(text), List.of(),
-                List.of(), 1280, 800, 1280, 1280, "en", pageKey);
+                List.of(), 1280, 800, 1280, 1280, 0, 0, "en", pageKey);
     }
 }

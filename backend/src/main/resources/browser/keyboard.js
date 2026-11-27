@@ -10,7 +10,8 @@ function __uxaDescribe(el) {
     name: String(raw).replace(/\s+/g, ' ').trim().slice(0, 80),
     ref: el.getAttribute('data-uxa-ref'), id: el.id || null,
     cls: (typeof el.className === 'string' && el.className) ? el.className.slice(0, 60) : null,
-    x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height)
+    // Page coordinates (viewport position + scroll), so the box can be drawn on a full-page screenshot.
+    x: Math.round(r.x + window.scrollX), y: Math.round(r.y + window.scrollY), w: Math.round(r.width), h: Math.round(r.height)
   };
 }
 function __uxaVisible(el) {

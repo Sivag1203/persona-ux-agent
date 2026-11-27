@@ -1,5 +1,7 @@
 key: support
-version: 1
+version: 2
+# Scripted intent hints written for the bundled demo shop.
+targetApp: Pinecone Demo Shop
 name: Contact support
 primary: false
 goal: Ask support when an order will be delivered, and know the request was received.

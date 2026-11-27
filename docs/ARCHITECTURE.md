@@ -10,7 +10,52 @@ Status: Implemented · updated 2026-11-28 · Decisions referenced as D-xx are in
 > text) and cited explanations; axe `critical` maps to HIGH severity (CRITICAL is reserved for blocked journeys); a
 > targeted placeholder-label check complements axe (D-21); the dashboard is served by nginx, which proxies `/api` to the
 > backend; elements are addressed via a non-visual `data-uxa-ref` attribute set by the observation script; the "fixture"
-> mode was replaced by a test-only fake model (D-22). Endpoints that exist are listed in §6 (Jira export is not implemented).
+> mode was replaced by a test-only fake model (D-22). Endpoints that exist are listed in §6.
+
+## 0. Product-refinement additions (2026-11-28)
+
+The tables further down describe the MVP design; these additions are current.
+
+| Area | As built |
+|---|---|
+| Authentication | `auth` package: Spring Security session login (`POST /api/auth/login`), SPA CSRF cookie token, roles TESTER/REVIEWER/ADMIN checked per route in `SecurityConfig`, unknown routes denied; `app_user` table (V3). See D-24. |
+| Catalogue | Personas/journeys stored as immutable versions in PostgreSQL (`active`, `source` SEED/USER, `created_by`; V4); YAML only seeds. CRUD/duplicate/activate under `/api/personas` and `/api/journeys`. Journey `type`: scripted / goal / explore. Runs execute from snapshots. See D-26. |
+| Issues | `finding` gains `suggested_severity`, `priority` (P0–P3), `suggested_priority`, override flags, `occurrence`, `previous_finding_id`, `correlation_key` (V2, V5). `review_event` gains field / old_value / new_value. `GET /api/findings` searches across runs (status, severity, priority, persona, journey, category, ID text, sort). `POST /api/findings/{id}/classification`. |
+| Evidence annotation | `EvidenceAnnotator` returns, per evidence item, the screenshot to show and highlight boxes in *viewport* space (action target on the step screenshot) or *page* space (boxes measured at scan time on a full-page `EVIDENCE_FULLPAGE` shot). No measured box → "could not be pinpointed". |
+| Test runs | `POST /api/test-runs/preflight` and `POST /api/test-runs`: registered app or website URL; mode explore (`ExplorePolicy`, deterministic, same-site links, never submits) or journey (saved journey or ad-hoc goal → `GoalPolicy`, AI-proposed, validator-checked steps, success criteria). `POST /api/evaluations/{id}/rerun`. |
+| External websites | `TargetPolicy` (URL/DNS/public-address checks), `BrowserSession` main-frame hop-by-hop redirect checks and return-to-site, `ActionValidator.externalRestrictions` (irreversible controls, sensitive fields), CAPTCHA detection. See D-28, D-29. |
+| Reports | `ReportExporter`: PDF (OpenPDF) and XLSX (Apache POI SXSSF, formula escaping), streamed from a temp file; `GET /api/evaluations/{id}/report?format=pdf|xlsx|html|json`. |
+| Jira | `integration.jira`: `JiraClient` (Cloud v3 / DC v2), `JiraExportService` claim → search label → create/link state machine in `jira_issue` (V5). See D-25. |
+| Overview | `GET /api/overview`: counts from the latest finished run per target version (no system status; that moved to Administration). |
+| Dashboard | Light/dark tokens, single "New UX test run" entry, Issues search, issue detail with classification/review/Jira panels, persona/journey editors, Administration (users, Jira, health, diagnostics). |
+
+```mermaid
+sequenceDiagram
+  participant R as Reviewer
+  participant API as JiraExportService
+  participant DB as jira_issue
+  participant J as Jira
+  R->>API: export accepted issue
+  API->>DB: insert claim (correlation_key, PENDING)
+  alt key already LINKED
+    API->>J: get issue (still exists?)
+    API-->>R: existing issue, or INVALID_LINK if deleted (only Re-link acts on it)
+  else claimed
+    API->>J: search label = correlation_key
+    alt found
+      API->>DB: LINKED (reused)
+    else not found
+      API->>J: create issue (labels incl. key)
+      alt created
+        API->>DB: LINKED
+      else timeout / 5xx (ambiguous)
+        API->>DB: NEEDS_RECONCILIATION (next attempt searches first, after cooldown)
+      else rejected (auth/permission/validation)
+        API->>DB: FAILED with reason
+      end
+    end
+  end
+```
 
 ## 1. Architectural stance
 
@@ -57,7 +102,7 @@ flowchart LR
   API -- "write/read files" --> FS
   API -- "Playwright (headless Chromium)<br/>origin allowlist" --> DEMO
   API -- "Spring AI ChatClient<br/>budgeted, rate-limited" --> GEM
-  API -. "P4, accepted findings only" .-> JIRA
+  API -. "accepted issues only, correlation key" .-> JIRA
 ```
 
 ### 3.1 Backend modules (package-by-feature, `com.uxagent.*`)
@@ -77,7 +122,9 @@ flowchart LR
 | `comparison` | Evaluation-to-evaluation diff by fingerprint | `ComparisonService` |
 | `artifacts` | File storage with path containment and content hashing | `ArtifactStore` |
 | `report` | Report JSON and HTML/Markdown export | `ReportService` |
-| `integration.jira` | Optional export (P4) | `JiraClient`, `JiraExportService` |
+| `integration.jira` | Optional export of accepted issues with duplicate prevention | `JiraProperties`, `JiraClient`, `JiraExportService` |
+| `auth` | Spring Security config, users, login throttle | `SecurityConfig`, `AuthController`, `UserService`, `LoginThrottle` |
+| `overview` | Dashboard overview metrics from stored data | `OverviewService` |
 | `system` | Status/health aggregation | `SystemStatusService` |
 
 Rule of dependency direction: `agent` → `browser`, `ai`, `analysis`; `findings` → `analysis` outputs (observations in DB); `review`/`comparison` → `findings`. No module depends on `web` controllers.
@@ -187,7 +234,7 @@ erDiagram
   finding ||--o{ finding_evidence : "supported by"
   observation ||--o{ finding_evidence : "cited by"
   finding ||--o{ review_event : "reviewed via"
-  finding ||--o| jira_export : "exported as"
+  finding }o--o| jira_issue : "correlation_key"
 ```
 
 ### 5.2 Tables (principal columns)
@@ -206,7 +253,9 @@ erDiagram
 | `finding_evidence` | finding_id, observation_id, persona_id, step_id — PK (finding_id, observation_id) |
 | `review_event` | id, finding_id, action, from_status, to_status, reviewer, comment, created_at — append-only (no UPDATE/DELETE in code) |
 | `llm_call` | id, run_id, evaluation_id, purpose (ACTION/EXPLAIN/REPAIR), model, prompt_version, prompt_hash, tokens_in, tokens_out, latency_ms, status (OK/INVALID/RATE_LIMITED/ERROR/BUDGET_DENIED), error, response_excerpt (redacted, ≤2 KB), created_at |
-| `jira_export` | finding_id (PK), issue_key, issue_url, exported_at, payload_hash |
+| `jira_export` | legacy MVP table, unused |
+| `jira_issue` | correlation_key (PK), state (PENDING/LINKED/FAILED/NEEDS_RECONCILIATION/INVALID_LINK), issue_key, issue_id, issue_url, project_key, reused, first_finding_id, claimed_by, claimed_at, attempts, last_error, timestamps |
+| `app_user` | id, username (unique, pattern-checked), display_name, password_hash (BCrypt), roles `jsonb`, enabled, last_login_at |
 
 Screenshots and large JSON live on the artifacts volume at `{evaluationId}/{runId}/{seq}-{kind}.{ext}`; the DB stores metadata and hash. `ArtifactStore` resolves paths under the root only (normalize + `startsWith(root)` check).
 
@@ -234,7 +283,10 @@ stateDiagram-v2
   ACCEPTED --> OPEN: reopen
   REJECTED --> OPEN: reopen
   DUPLICATE --> OPEN: reopen
-  ACCEPTED --> EXPORTED: Jira export (P4)
+  ACCEPTED --> FIXED: mark fixed
+  FIXED --> REOPENED: reopen
+  REOPENED --> ACCEPTED: accept
+  note right of ACCEPTED: As built, reopen leads to REOPENED, which behaves like OPEN. Jira export is allowed for ACCEPTED/FIXED and never changes status.
 ```
 
 Optimistic locking (`@Version`) prevents two simultaneous reviews from silently overwriting each other.
@@ -259,7 +311,8 @@ Optimistic locking (`@Version`) prevents two simultaneous reviews from silently 
 | `POST /api/findings/{id}/reviews` | `{decision: ACCEPT|REJECT|REQUEST_REVISION|MARK_DUPLICATE|REOPEN, comment, reviewer, duplicateOfId?, expectedVersion}` |
 | `GET /api/comparisons?base={evalId}&target={evalId}` | NEW/FIXED/PERSISTENT/NOT_RE_OBSERVED |
 | `GET /api/evaluations/{id}/report?format=json|html|md` | Report export |
-| `POST /api/findings/{id}/jira-export?dryRun=true|false` | Preview / create Jira issue (P4) |
+| `POST /api/findings/{id}/jira` | `{action: EXPORT|RELINK}` → issue detail + outcome (reviewer) |
+| `GET /api/admin/jira`, `POST /api/admin/jira/test` | Jira settings (no secrets) and connection test (admin) |
 
 Errors use RFC 9457 `ProblemDetail` (built into Spring). DTOs are Java records; dashboard types are hand-written TypeScript mirrors in MVP, generated from OpenAPI if time allows.
 
@@ -304,7 +357,7 @@ agent:
   concurrency: 2
   run-timeout: 5m
   action-timeout: 5s
-  allowed-hosts: [localhost, demo-app]   # targets must be on these hosts
+  allowed-hosts: [demo-app:8081]          # trusted local test targets, host:port (local dev: localhost:8081)
   artifacts-dir: ${ARTIFACTS_DIR:./data/artifacts}
 ai:
   mode: ${AI_MODE:ai-guided}            # ai-guided | scripted | fixture

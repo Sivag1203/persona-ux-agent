@@ -28,6 +28,31 @@ public record AgentProperties(
         defaultTargets = defaultTargets == null ? List.of() : List.copyOf(defaultTargets);
     }
 
+    /**
+     * Whether a host (and port) is on the trusted local-demo list. An entry {@code host:port} matches only that port;
+     * a bare {@code host} matches any port (use bare names only where every port on that host is a test target).
+     */
+    public boolean allowsLocal(String host, int port, String scheme) {
+        if (host == null) {
+            return false;
+        }
+        int effectivePort = port != -1 ? port : "https".equalsIgnoreCase(scheme) ? 443 : 80;
+        for (String entry : allowedHosts) {
+            String e = entry.trim().toLowerCase(java.util.Locale.ROOT);
+            int colon = e.lastIndexOf(':');
+            if (colon > 0 && !e.startsWith("[") && e.indexOf(':') == colon) {
+                String entryHost = e.substring(0, colon);
+                String entryPort = e.substring(colon + 1);
+                if (entryHost.equalsIgnoreCase(host) && entryPort.equals(String.valueOf(effectivePort))) {
+                    return true;
+                }
+            } else if (e.equalsIgnoreCase(host)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public record DefaultTarget(String appName, String versionLabel, String baseUrl) {
     }
 }
