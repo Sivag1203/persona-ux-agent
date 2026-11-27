@@ -1,0 +1,67 @@
+spring:
+  application:
+    name: ux-testing-agent
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/uxagent}
+    username: ${POSTGRES_USER:uxagent}
+    password: ${POSTGRES_PASSWORD:change-me-locally}
+  flyway:
+    enabled: true
+  threads:
+    virtual:
+      enabled: false
+  ai:
+    model:
+      # google-genai | none. "none" disables the Spring AI chat model bean entirely (scripted mode only).
+      chat: ${AI_CHAT_PROVIDER:google-genai}
+    google:
+      genai:
+        api-key: ${GEMINI_API_KEY:}
+        chat:
+          model: ${GEMINI_ACTION_MODEL:gemini-3.5-flash-lite}
+
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-message: always
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+agent:
+  # Hosts a target application may live on. Anything else is refused at registration and blocked in the browser.
+  allowed-hosts: ${AGENT_ALLOWED_HOSTS:localhost,127.0.0.1,demo-app}
+  concurrency: ${AGENT_CONCURRENCY:2}
+  run-timeout: ${AGENT_RUN_TIMEOUT:5m}
+  action-timeout: ${AGENT_ACTION_TIMEOUT:5s}
+  navigation-timeout: ${AGENT_NAVIGATION_TIMEOUT:15s}
+  artifacts-dir: ${ARTIFACTS_DIR:./data/artifacts}
+  headless: ${AGENT_HEADLESS:true}
+  # Default demo targets registered at startup (idempotent). Base URLs must be on allowed-hosts.
+  default-targets:
+    - app-name: Pinecone Demo Shop
+      version-label: A (original)
+      base-url: ${DEMO_APP_URL:http://localhost:8081}/a/
+    - app-name: Pinecone Demo Shop
+      version-label: B (improved)
+      base-url: ${DEMO_APP_URL:http://localhost:8081}/b/
+
+ai:
+  # ai-guided | scripted. ai-guided falls back to scripted (and labels it) when AI is unavailable or out of budget.
+  mode: ${AI_MODE:scripted}
+  action-model: ${GEMINI_ACTION_MODEL:gemini-3.5-flash-lite}
+  explain-model: ${GEMINI_EXPLAIN_MODEL:gemini-3.5-flash-lite}
+  calls-per-run: ${AI_CALLS_PER_RUN:8}
+  calls-per-day: ${AI_CALLS_PER_DAY:150}
+  explain-calls-per-evaluation: ${AI_EXPLAIN_CALLS_PER_EVALUATION:4}
+  requests-per-minute: ${AI_REQUESTS_PER_MINUTE:12}
+  call-timeout: ${AI_CALL_TIMEOUT:20s}
+  temperature: 0.2
+  max-output-tokens: 1024

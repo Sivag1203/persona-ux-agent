@@ -1,0 +1,42 @@
+key: register
+version: 1
+name: Create an account
+primary: false
+goal: Create an account and reach the welcome page.
+description: Fill in the registration form with synthetic details, handle any password validation errors, and reach the welcome page.
+startPath: register.html
+testData:
+  fullName: ["Test Shopper"]
+  email: ["user+{run}@example.test"]
+  password: ["Pinecone2026", "Pinecone-2026!"]
+  passwordConfirm: ["Pinecone2026", "Pinecone-2026!"]
+fieldMatchers:
+  fullName: "(?i)full ?name|^name$"
+  email: "(?i)e-?mail"
+  passwordConfirm: "(?i)confirm|repeat|again"
+  password: "(?i)^(?!.*(confirm|repeat|again)).*password"
+essentialData: [fullName, email, password, passwordConfirm]
+fillerText: "N/A"
+forbiddenNamePatterns:
+  - "(?i)delete|remove account|unsubscribe"
+  - "(?i)follow us"
+milestones:
+  - id: M1
+    name: Registration form open
+    reached: { pageKey: register }
+  - id: M2
+    name: Account created
+    reached: { pageKey: welcome, selectorPresent: "[data-testid=welcome-name]" }
+success: { pageKey: welcome, selectorPresent: "[data-testid=welcome-name]" }
+plan:
+  - id: registration-form
+    description: Complete the registration form and submit it
+    type: fillForm
+    onPages: [register]
+    submitTargets:
+      - { roles: [button], namePattern: "(?i)create account|register|sign up" }
+      - { roles: [button], namePattern: "(?i)submit|continue" }
+    untilMilestone: M2
+    expectPage: welcome
+    expectFeedback: true
+stateChecks: []

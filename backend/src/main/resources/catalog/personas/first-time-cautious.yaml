@@ -1,0 +1,47 @@
+key: first-time-cautious
+version: 1
+name: Maya
+title: First-time cautious shopper
+summary: First visit to the store. Reads before acting, verifies the cart, and wants to see the total before committing.
+goal: Buy one item without surprises.
+context: Desktop browser at 1366x768, mouse input, unfamiliar with this store.
+browser:
+  viewportWidth: 1366
+  viewportHeight: 768
+  deviceScaleFactor: 1
+  reducedMotion: no-preference
+  forcedColors: none
+  colorScheme: light
+  locale: en-GB
+  zoomDescription: 100%
+input:
+  keyboardOnly: false
+behaviour:
+  stepBudget: 45
+  maxRetriesPerElement: 2
+  feedbackWaitMs: 2000
+  maxTabPresses: 40
+  retryOnNoFeedback: true
+  fillsOptionalFields: true
+  submitWithEnter: false
+  requiresTotalBeforeCommit: true
+  languageLens: false
+  ambiguityStrategy: first-on-page
+  abandonAfterValidationErrors: 4
+  abandonAfterUnnecessaryFields: 0
+traits:
+  - Reads headings and helper text before acting
+  - Clicks the first plausible button in reading order when labels are unclear
+  - Clicks again when an action gives no visible confirmation
+  - Expects to see the order total before placing an order
+likelyFailures:
+  - No visible confirmation after adding to cart, leading to duplicate items
+  - Ambiguous call-to-action text such as "Continue" vs "Proceed"
+  - No total shown before the final commit step
+frictionSignals:
+  - Repeated clicks on the same control without visible feedback
+  - Unexpected destination after a call to action (backtracking)
+  - Missing order total before commit
+simulationLimits:
+  - Caution is modelled as explicit rules (retry once, check for total), not emotions.
+  - Reading time is not simulated; elapsed time is recorded but never used as evidence on its own.

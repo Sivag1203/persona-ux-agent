@@ -1,0 +1,45 @@
+key: non-native-english
+version: 1
+name: Lucía
+title: Non-native English speaker
+summary: Intermediate English reader who follows explicit instructions and is slowed by idioms, abbreviations and vague errors.
+goal: Complete the task while understanding each instruction.
+context: Desktop browser at 1440x900, browser locale es-ES. The demo store is English-only, so this tests clarity of English, not localisation.
+browser:
+  viewportWidth: 1440
+  viewportHeight: 900
+  deviceScaleFactor: 1
+  reducedMotion: no-preference
+  forcedColors: none
+  colorScheme: light
+  locale: es-ES
+  zoomDescription: 100%
+input:
+  keyboardOnly: false
+behaviour:
+  stepBudget: 45
+  maxRetriesPerElement: 2
+  feedbackWaitMs: 2500
+  maxTabPresses: 40
+  retryOnNoFeedback: false
+  fillsOptionalFields: true
+  submitWithEnter: false
+  requiresTotalBeforeCommit: false
+  languageLens: true
+  ambiguityStrategy: first-on-page
+  abandonAfterValidationErrors: 4
+  abandonAfterUnnecessaryFields: 0
+traits:
+  - Reads labels literally; idioms and abbreviations are hard to interpret
+  - Depends on error messages that name the field and the fix
+  - Chooses the first plausible option when wording is ambiguous
+likelyFailures:
+  - Idioms such as "You're all set" or "Hang tight"
+  - Abbreviations such as "Addr." or "PC/ZIP"
+  - Generic errors such as "Invalid input"
+frictionSignals:
+  - Idiom and abbreviation hits in visible labels and messages (deterministic word lists)
+  - Long sentences in instructions
+  - Repeated validation errors on the same form
+simulationLimits:
+  - Language difficulty is estimated with word lists and sentence length (heuristic) plus optional AI interpretation (inference). Neither proves a real reader would misunderstand.

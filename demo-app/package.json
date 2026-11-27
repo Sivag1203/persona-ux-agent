@@ -1,0 +1,13 @@
+{
+  "name": "pinecone-demo-shop",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Fictional demo store with documented, intentionally planted UX issues (variant A) and fixes (variant B).",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

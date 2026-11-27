@@ -1,0 +1,45 @@
+key: impatient-power-user
+version: 1
+name: Sam
+title: Impatient experienced power user
+summary: Frequent online shopper who takes the shortest path, skips optional fields and submits with Enter.
+goal: Finish the task as fast as possible.
+context: Desktop browser at 1920x1080, mouse and keyboard shortcuts.
+browser:
+  viewportWidth: 1920
+  viewportHeight: 1080
+  deviceScaleFactor: 1
+  reducedMotion: no-preference
+  forcedColors: none
+  colorScheme: light
+  locale: en-US
+  zoomDescription: 100%
+input:
+  keyboardOnly: false
+behaviour:
+  stepBudget: 30
+  maxRetriesPerElement: 1
+  feedbackWaitMs: 1000
+  maxTabPresses: 20
+  retryOnNoFeedback: false
+  fillsOptionalFields: false
+  submitWithEnter: true
+  requiresTotalBeforeCommit: false
+  languageLens: false
+  ambiguityStrategy: best-match
+  abandonAfterValidationErrors: 3
+  abandonAfterUnnecessaryFields: 3
+traits:
+  - Chooses the most specific-looking call to action
+  - Fills only required fields and presses Enter to submit
+  - Gives up quickly after repeated validation errors or pointless required fields
+likelyFailures:
+  - Required fields that the task does not need
+  - Validation that only appears after submitting, without saying what is wrong
+  - Slow or absent feedback
+frictionSignals:
+  - Number of required fields outside the journey's essential data
+  - Validation errors per form
+  - Steps used compared with other personas
+simulationLimits:
+  - Impatience is modelled as low budgets and abandonment thresholds, not as a measured emotion.

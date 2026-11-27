@@ -1,0 +1,48 @@
+key: low-vision-keyboard
+version: 1
+name: Arun
+title: Low-vision keyboard user
+summary: Uses 200% browser zoom and navigates only with the keyboard (Tab, Shift+Tab, Enter, Space).
+goal: Complete the same task using zoom and keyboard only.
+context: Equivalent of 200% zoom on a 1280x800 screen (640x400 CSS pixels at device scale factor 2), reduced motion.
+browser:
+  viewportWidth: 640
+  viewportHeight: 400
+  deviceScaleFactor: 2
+  reducedMotion: reduce
+  forcedColors: none
+  colorScheme: light
+  locale: en-GB
+  zoomDescription: 200% (640x400 CSS px at 2x device scale)
+input:
+  keyboardOnly: true
+behaviour:
+  stepBudget: 70
+  maxRetriesPerElement: 2
+  feedbackWaitMs: 3000
+  maxTabPresses: 40
+  retryOnNoFeedback: false
+  fillsOptionalFields: false
+  submitWithEnter: false
+  requiresTotalBeforeCommit: false
+  languageLens: false
+  ambiguityStrategy: best-match
+  abandonAfterValidationErrors: 4
+  abandonAfterUnnecessaryFields: 0
+traits:
+  - Moves focus with Tab and activates controls with Enter or Space; never uses a pointer
+  - Relies on a visible focus indicator to know where they are
+  - Reads content at 200% zoom where layouts must reflow
+likelyFailures:
+  - Controls built from non-focusable elements cannot be reached
+  - Invisible focus indicator
+  - Low-contrast text
+frictionSignals:
+  - Tab presses needed to reach each target
+  - Interactive-looking elements never reached by Tab
+  - Focused elements with no visible focus indicator
+  - Horizontal scrolling at the zoomed viewport
+simulationLimits:
+  - Zoom is approximated by viewport size and device scale factor; screen-magnifier panning is not simulated.
+  - No screen reader is used. Accessible names are checked by axe-core, not by listening.
+  - Selecting an option in a native select uses Playwright selectOption after keyboard focus (approximation of arrow-key selection).

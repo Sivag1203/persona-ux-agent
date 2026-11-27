@@ -1,0 +1,27 @@
+{
+  "description": "Ground truth for detection-rate tests. 'rule' is the observation/finding rule ID the agent should produce; 'page' is the page key; 'journey' is the journey that visits it; 'personas' lists personas whose configuration exposes it (empty = any). 'inA'/'inB' say whether the issue exists in each variant.",
+  "issues": [
+    { "id": "PI-01", "title": "Low-contrast helper text", "rule": "AXE:color-contrast", "page": "product", "journey": "purchase", "personas": [], "inA": true, "inB": false },
+    { "id": "PI-01b", "title": "Low-contrast helper text on checkout", "rule": "AXE:color-contrast", "page": "checkout", "journey": "purchase", "personas": [], "inA": true, "inB": false },
+    { "id": "PI-02", "title": "Icon-only cart link without accessible name", "rule": "AXE:link-name", "page": "index", "journey": "purchase", "personas": [], "inA": true, "inB": false },
+    { "id": "PI-03", "title": "Product image without alt text", "rule": "AXE:image-alt", "page": "index", "journey": "purchase", "personas": [], "inA": true, "inB": true },
+    { "id": "PI-04", "title": "Checkout fields use placeholders instead of labels", "rule": "A11Y-PLACEHOLDER-LABEL", "page": "checkout", "journey": "purchase", "personas": [], "inA": true, "inB": false },
+    { "id": "PI-04b", "title": "Country select has no accessible name", "rule": "AXE:select-name", "page": "checkout", "journey": "purchase", "personas": [], "inA": true, "inB": false },
+    { "id": "PI-05", "title": "Generic, unassociated validation message", "rule": "FR-04", "page": "checkout", "journey": "purchase", "personas": [], "inA": true, "inB": false },
+    { "id": "PI-05b", "title": "Undisclosed phone format forces resubmission", "rule": "FR-03", "page": "checkout", "journey": "purchase", "personas": [], "inA": true, "inB": false },
+    { "id": "PI-06", "title": "No feedback after Add to cart", "rule": "FR-02", "page": "product", "journey": "purchase", "personas": [], "inA": true, "inB": false },
+    { "id": "PI-06b", "title": "Duplicate add leads to unintended quantity", "rule": "FR-11", "page": "confirmation", "journey": "purchase", "personas": ["first-time-cautious"], "inA": true, "inB": false },
+    { "id": "PI-07", "title": "Ambiguous Continue / Proceed buttons", "rule": "FR-08", "page": "cart", "journey": "purchase", "personas": [], "inA": true, "inB": false },
+    { "id": "PI-07b", "title": "Call to action leads back to the shop", "rule": "FR-06", "page": "cart", "journey": "purchase", "personas": ["first-time-cautious", "non-native-english"], "inA": true, "inB": false },
+    { "id": "PI-08", "title": "Unnecessary required fields", "rule": "FR-07", "page": "checkout", "journey": "purchase", "personas": [], "inA": true, "inB": false },
+    { "id": "PI-09", "title": "Promo-code toggle not keyboard reachable", "rule": "KBD-UNREACHABLE", "page": "cart", "journey": "purchase", "personas": ["low-vision-keyboard"], "inA": true, "inB": true },
+    { "id": "PI-10", "title": "Focus indicator removed from buttons", "rule": "KBD-FOCUS-NOT-VISIBLE", "page": "product", "journey": "purchase", "personas": ["low-vision-keyboard"], "inA": true, "inB": false },
+    { "id": "PI-11", "title": "No order total before placing the order", "rule": "TRUST-MISSING-TOTAL", "page": "review", "journey": "purchase", "personas": ["first-time-cautious"], "inA": true, "inB": false },
+    { "id": "PI-12", "title": "Confirmation page missing lang attribute", "rule": "AXE:html-has-lang", "page": "confirmation", "journey": "purchase", "personas": [], "inA": true, "inB": false },
+    { "id": "PI-13", "title": "New low-contrast promo banner", "rule": "AXE:color-contrast", "page": "index", "journey": "purchase", "personas": [], "inA": false, "inB": true },
+    { "id": "PI-14", "title": "New icon-only banner close button", "rule": "AXE:button-name", "page": "index", "journey": "purchase", "personas": [], "inA": false, "inB": true },
+    { "id": "PI-15", "title": "Support form clears without confirmation", "rule": "FR-02", "page": "support", "journey": "support", "personas": [], "inA": true, "inB": false },
+    { "id": "PI-16", "title": "Password rules hidden until failure", "rule": "FR-04", "page": "register", "journey": "register", "personas": [], "inA": true, "inB": false },
+    { "id": "PI-17", "title": "Idioms and abbreviations in labels and messages", "rule": "LANG-UNCLEAR-WORDING", "page": "confirmation", "journey": "purchase", "personas": ["non-native-english"], "inA": true, "inB": false }
+  ]
+}

@@ -1,0 +1,87 @@
+/* Pinecone Demo Shop styles. Variant-specific rules use html[data-variant]. Planted issues are marked PI-xx. */
+:root {
+  --ink: #1f2933;
+  --muted: #4a5561;
+  --brand: #1f6f4a;
+  --brand-dark: #16523a;
+  --line: #d9dee3;
+  --bg: #ffffff;
+  --soft: #f4f6f5;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; line-height: 1.5; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+main.wrap { padding-top: 24px; padding-bottom: 48px; min-height: 60vh; }
+h1 { font-size: 1.9rem; margin: 0 0 12px; }
+h2 { font-size: 1.15rem; }
+a { color: var(--brand-dark); }
+.lead { color: var(--muted); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.site-header { border-bottom: 1px solid var(--line); background: var(--soft); }
+.site-header .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+.logo { font-weight: 800; font-size: 1.3rem; color: var(--brand); text-decoration: none; }
+nav { display: flex; gap: 18px; align-items: center; }
+nav a { text-decoration: none; color: var(--ink); }
+.cart-link { display: inline-flex; align-items: center; gap: 4px; }
+.badge { background: var(--brand); color: #fff; border-radius: 999px; padding: 0 7px; font-size: .8rem; }
+
+.promo-banner { background: #f4f4f4; }
+.promo-banner .wrap { display: flex; justify-content: space-between; align-items: center; }
+/* PI-13 (B only): low-contrast promotional text. */
+.promo-text { color: #b5b5b5; margin: 8px 0; }
+.banner-close { background: none; border: 0; cursor: pointer; color: #555; }
+
+.grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 20px; }
+.card { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.card a { text-decoration: none; color: inherit; }
+.card img, .product img { max-width: 100%; height: auto; display: block; background: var(--soft); border-radius: 8px; }
+.card h2 { margin: 10px 0 4px; }
+.price { font-weight: 700; }
+
+.product { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
+@media (max-width: 700px) { .product { grid-template-columns: 1fr; } }
+.note, .helper { font-size: .92rem; }
+/* PI-01 (A): low-contrast helper text. Fixed in B. */
+html[data-variant="A"] .note, html[data-variant="A"] .helper { color: #a3a3a3; }
+html[data-variant="B"] .note, html[data-variant="B"] .helper { color: var(--muted); }
+
+.btn { display: inline-block; border: 1px solid var(--brand); color: var(--brand-dark); background: #fff; padding: 10px 18px;
+  border-radius: 8px; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.btn-primary { background: var(--brand); color: #fff; }
+.btn-small { padding: 4px 10px; font-size: .9rem; }
+/* PI-10 (A): focus indicator removed on buttons. */
+html[data-variant="A"] .btn:focus { outline: none; }
+html[data-variant="B"] .btn:focus-visible, html[data-variant="B"] a:focus-visible, html[data-variant="B"] input:focus-visible,
+html[data-variant="B"] select:focus-visible, html[data-variant="B"] textarea:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+
+.toast { margin-top: 14px; padding: 10px 14px; border-radius: 8px; background: #e7f4ec; border: 1px solid #9fd1b4; }
+.reviews { margin-top: 36px; }
+blockquote { margin: 12px 0; padding: 10px 14px; border-left: 4px solid var(--line); background: var(--soft); }
+blockquote footer { color: var(--muted); font-size: .9rem; }
+
+table.cart { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+table.cart th, table.cart td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); }
+.subtotal { font-size: 1.1rem; }
+.promo { margin: 14px 0 22px; }
+/* PI-09 (both): looks clickable but is not focusable. */
+.promo-toggle { color: var(--brand-dark); text-decoration: underline; cursor: pointer; display: inline-block; }
+.actions { display: flex; gap: 12px; }
+
+form { max-width: 520px; }
+.field { margin-bottom: 14px; border: 0; padding: 0; }
+.field label { display: block; font-weight: 600; margin-bottom: 4px; }
+.field input[type=checkbox] + *, .field label input[type=checkbox], .field label input[type=radio] { margin-right: 6px; }
+input, select, textarea { font: inherit; padding: 9px 10px; border: 1px solid #8a949e; border-radius: 6px; width: 100%; }
+input[type=checkbox], input[type=radio] { width: auto; }
+.hint { margin: 0 0 4px; color: var(--muted); font-size: .92rem; }
+.field-error { color: #b42318; margin: 4px 0 0; font-weight: 600; }
+.form-error { background: #fdecea; color: #b42318; padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; }
+.error-summary { border: 2px solid #b42318; padding: 10px 16px; border-radius: 8px; margin-bottom: 16px; }
+.error-summary h2 { margin: 0 0 6px; }
+legend { font-weight: 600; margin-bottom: 4px; }
+
+.site-footer { border-top: 1px solid var(--line); background: var(--soft); padding: 12px 0; color: var(--muted); font-size: .92rem; }

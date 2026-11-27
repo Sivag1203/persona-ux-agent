@@ -1,0 +1,106 @@
+key: purchase
+version: 1
+name: Purchase a product
+primary: true
+goal: Buy one "Trail Water Bottle" and reach the order confirmation.
+description: Discover the product, add it to the cart, enter synthetic delivery details, review and place a demo order (no real payment).
+startPath: index.html
+testData:
+  fullName: ["Test Shopper"]
+  email: ["shopper@example.test"]
+  phone: ["555-0100", "555-555-0100"]
+  address1: ["1 Test Street"]
+  city: ["Testville"]
+  postcode: ["TE5 7ST"]
+  country: ["United Kingdom"]
+fieldMatchers:
+  fullName: "(?i)full ?name|^name$"
+  email: "(?i)e-?mail"
+  phone: "(?i)phone|\\btel\\b"
+  address1: "(?i)addr|address|street"
+  city: "(?i)city|town"
+  postcode: "(?i)post ?code|zip|\\bpc\\b"
+  country: "(?i)country"
+essentialData: [fullName, email, phone, address1, city, postcode, country]
+fillerText: "N/A"
+forbiddenNamePatterns:
+  - "(?i)delete|remove account|unsubscribe"
+  - "(?i)follow us"
+totalPattern: "(?i)\\btotal\\b[^\\n]{0,40}\\$\\s?\\d"
+milestones:
+  - id: M1
+    name: Product page open
+    reached: { pageKey: product, textRegex: "Trail Water Bottle" }
+  - id: M2
+    name: Product in cart
+    reached: { pageKey: cart, selectorPresent: "[data-testid=cart-line][data-sku=bottle]" }
+  - id: M3
+    name: Delivery details form
+    reached: { pageKey: checkout }
+  - id: M4
+    name: Order confirmed
+    reached: { pageKey: confirmation, selectorPresent: "[data-testid=order-ref]" }
+success: { pageKey: confirmation, selectorPresent: "[data-testid=order-ref]" }
+plan:
+  - id: open-product
+    description: Open the Trail Water Bottle product page
+    type: click
+    onPages: [index]
+    targets:
+      - { roles: [link], namePattern: "(?i)trail water bottle" }
+    unlessIntent: add-to-cart
+    expectPage: product
+  - id: add-to-cart
+    description: Add the bottle to the cart
+    type: click
+    onPages: [product]
+    targets:
+      - { roles: [button], namePattern: "(?i)add to (cart|basket|bag)" }
+    maxTimes: 1
+    expectFeedback: true
+  - id: go-to-cart
+    description: Open the cart
+    type: click
+    onPages: [product, index]
+    targets:
+      - { roles: [link, button], namePattern: "(?i)\\b(cart|basket|bag)\\b" }
+    afterIntent: add-to-cart
+    untilMilestone: M3
+    expectPage: cart
+  - id: go-to-checkout
+    description: Continue from the cart to checkout
+    type: click
+    onPages: [cart]
+    targets:
+      - { roles: [link, button], namePattern: "(?i)checkout" }
+      - { roles: [link, button], namePattern: "(?i)proceed" }
+      - { roles: [link, button], namePattern: "(?i)^\\s*continue\\s*$" }
+    untilMilestone: M3
+    expectPage: checkout
+  - id: delivery-details
+    description: Enter synthetic delivery details and continue
+    type: fillForm
+    onPages: [checkout]
+    submitTargets:
+      - { roles: [button], namePattern: "(?i)review" }
+      - { roles: [button], namePattern: "(?i)continue|next|submit" }
+    untilMilestone: M4
+    expectPage: review
+    expectFeedback: true
+  - id: place-order
+    description: Place the demo order
+    type: click
+    onPages: [review]
+    targets:
+      - { roles: [button], namePattern: "(?i)place order|buy now|pay" }
+      - { roles: [button], namePattern: "(?i)submit|confirm" }
+    untilMilestone: M4
+    expectPage: confirmation
+    commit: true
+stateChecks:
+  - id: order-quantity
+    description: Exactly one bottle was ordered
+    onPage: confirmation
+    selector: "[data-testid=order-qty]"
+    expectText: "1"
+    findingTitle: Order contains more items than the persona intended

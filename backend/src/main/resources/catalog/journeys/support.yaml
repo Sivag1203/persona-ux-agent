@@ -1,0 +1,44 @@
+key: support
+version: 1
+name: Contact support
+primary: false
+goal: Ask support when an order will be delivered, and know the request was received.
+description: Complete the support form with a synthetic question and confirm that the request was received.
+startPath: support.html
+testData:
+  topic: ["Delivery"]
+  email: ["shopper@example.test"]
+  message: ["When will my order PC-000000 be delivered?"]
+fieldMatchers:
+  topic: "(?i)topic|subject|about"
+  email: "(?i)e-?mail"
+  message: "(?i)message|question|details"
+essentialData: [topic, email, message]
+fillerText: "N/A"
+forbiddenNamePatterns:
+  - "(?i)delete|remove account|unsubscribe"
+  - "(?i)follow us"
+milestones:
+  - id: M1
+    name: Support form open
+    reached: { pageKey: support }
+  - id: M2
+    name: Request sent
+    reached:
+      anyOf:
+        - { selectorPresent: "[data-testid=ticket-ref]" }
+        - { responseOk: "/api/support" }
+success:
+  anyOf:
+    - { selectorPresent: "[data-testid=ticket-ref]" }
+    - { responseOk: "/api/support" }
+plan:
+  - id: support-form
+    description: Fill in the support form and send it
+    type: fillForm
+    onPages: [support]
+    submitTargets:
+      - { roles: [button], namePattern: "(?i)send|submit" }
+    untilMilestone: M2
+    expectFeedback: true
+stateChecks: []
