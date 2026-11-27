@@ -86,7 +86,8 @@ public class SystemStatusService {
         return out;
     }
 
-    int callsToday() {
+    /** Model calls counted against today's quota (Gemini quotas reset at midnight Pacific time). */
+    public int callsToday() {
         try {
             // Gemini quotas reset at midnight Pacific time.
             LocalDate today = LocalDate.now(ZoneId.of("America/Los_Angeles"));

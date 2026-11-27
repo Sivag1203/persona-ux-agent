@@ -1,0 +1,12 @@
+spring:
+  ai:
+    model:
+      chat: none
+agent:
+  default-targets: []
+  allowed-hosts: localhost,127.0.0.1
+  concurrency: 2
+  artifacts-dir: ${java.io.tmpdir}/uxagent-test-artifacts
+ai:
+  mode: scripted
+  requests-per-minute: 60

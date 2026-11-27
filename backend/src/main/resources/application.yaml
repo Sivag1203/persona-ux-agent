@@ -11,6 +11,10 @@ spring:
     virtual:
       enabled: false
   ai:
+    # Spring AI defaults to 10 attempts with exponential backoff, which would silently burn free-tier quota and
+    # outlive our call timeout. ModelGateway owns retries (at most one repair call), budgets and timeouts.
+    retry:
+      max-attempts: 1
     model:
       # google-genai | none. "none" disables the Spring AI chat model bean entirely (scripted mode only).
       chat: ${AI_CHAT_PROVIDER:google-genai}

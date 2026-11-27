@@ -67,6 +67,8 @@ public class ScriptedPolicy implements ActionPolicy {
     private final Set<String> recordedOnce = new HashSet<>();
     private String retryIntent;
     private int consecutiveFailures;
+    private String lastActionKey;
+    private int repeatCount;
     private PendingExpect pendingExpect;
     private FormState form;
 
@@ -82,6 +84,10 @@ public class ScriptedPolicy implements ActionPolicy {
         evaluatePendingExpectation(ctx);
         if (consecutiveFailures >= 4) {
             return abandon("Four actions in a row failed; " + ctx.persona.name() + " stops trying.", false);
+        }
+        if (repeatCount >= 4) {
+            repeatCount = 0;
+            return abandon("Repeated the same action five times without progress.", true);
         }
         if (form != null && form.awaitingSubmitResult && form.pageKey.equals(obs.pageKey()) && form.visit == ctx.pageVisit) {
             form.awaitingSubmitResult = false;
@@ -112,6 +118,9 @@ public class ScriptedPolicy implements ActionPolicy {
             return;
         }
         consecutiveFailures = 0;
+        String actionKey = d.action().type() + "|" + d.targetDescriptor() + "|" + ctx.pageKey();
+        repeatCount = actionKey.equals(lastActionKey) ? repeatCount + 1 : 0;
+        lastActionKey = actionKey;
         Object fieldKey = d.meta().get("fieldKey");
         if (fieldKey != null && ran && form != null) {
             form.filled.add(fieldKey.toString());
@@ -145,9 +154,14 @@ public class ScriptedPolicy implements ActionPolicy {
                 retryIntent = d.intentId();
             }
         }
-        if (intent != null && intent.expectPage() != null && r.outcome() != ActionResult.Outcome.NO_EFFECT) {
-            pendingExpect = new PendingExpect(d.intentId(), String.valueOf(d.meta().get("candidateName")), intent.expectPage(),
-                    ctx.pageKey());
+        if (intent != null && intent.expectPage() != null) {
+            if (r.outcome() == ActionResult.Outcome.NO_EFFECT && !submit) {
+                // A control that does nothing cannot achieve this intent; try another candidate next time.
+                misleading.add(d.intentId() + "|" + d.meta().get("candidateName"));
+            } else {
+                pendingExpect = new PendingExpect(d.intentId(), String.valueOf(d.meta().get("candidateName")), intent.expectPage(),
+                        ctx.pageKey());
+            }
         }
     }
 
@@ -530,6 +544,26 @@ public class ScriptedPolicy implements ActionPolicy {
         Candidate c = cands.stream().min(order).orElseThrow();
         preferredCandidate.put(visitKey, c.element().name());
         return c;
+    }
+
+    /**
+     * Rebuilds an ambiguous decision around a different candidate (chosen by the model). Returns null when the ref is
+     * not one of the candidates the deterministic policy offered, so the model cannot widen the choice.
+     */
+    public Decision rechoose(RunContext ctx, Decision original, String chosenRef, String rationale) {
+        Object cands = original.meta().get("candidates");
+        boolean offered = cands instanceof List<?> l && l.stream().anyMatch(c -> c instanceof Map<?, ?> m && chosenRef.equals(m.get("ref")));
+        Element el = ctx.observation.element(chosenRef).orElse(null);
+        if (!offered || el == null || original.intentId() == null) {
+            return null;
+        }
+        preferCandidate(ctx, original.intentId(), el.name());
+        Map<String, Object> meta = new LinkedHashMap<>(original.meta());
+        meta.put("candidateName", el.name());
+        boolean submit = Boolean.TRUE.equals(meta.get("submit"));
+        Intent intent = intent(ctx, original.intentId());
+        boolean expect = submit || (intent != null && (intent.expectFeedback() || intent.expectPage() != null));
+        return activate(el, original.intentId(), rationale, expect, meta, ctx, submit);
     }
 
     /** Lets the AI policy pin a model-chosen candidate for the current page visit. */

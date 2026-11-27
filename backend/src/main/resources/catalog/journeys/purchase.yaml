@@ -1,5 +1,6 @@
 key: purchase
-version: 1
+# v2: go-to-cart no longer matches "Add to cart" buttons.
+version: 2
 name: Purchase a product
 primary: true
 goal: Buy one "Trail Water Bottle" and reach the order confirmation.
@@ -63,7 +64,7 @@ plan:
     type: click
     onPages: [product, index]
     targets:
-      - { roles: [link, button], namePattern: "(?i)\\b(cart|basket|bag)\\b" }
+      - { roles: [link, button], namePattern: "(?i)^(?!.*\\badd\\b).*\\b(cart|basket|bag)\\b" }
     afterIntent: add-to-cart
     untilMilestone: M3
     expectPage: cart

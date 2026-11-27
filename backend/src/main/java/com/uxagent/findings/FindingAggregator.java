@@ -27,7 +27,7 @@ import com.uxagent.evaluation.EvaluationStore.Run;
 public class FindingAggregator {
 
     /** Observation types that are recorded for audit but are not UX findings. */
-    static final Set<String> NOT_FINDINGS = Set.of("SEC-BLOCKED-REQUEST", "A11Y-SCAN-ERROR");
+    static final Set<String> NOT_FINDINGS = Set.of("SEC-BLOCKED-REQUEST", "A11Y-SCAN-ERROR", "AI-NOTE-REJECTED");
 
     private final EvaluationStore store;
     private final FindingStore findings;
