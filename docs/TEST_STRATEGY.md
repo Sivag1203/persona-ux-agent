@@ -1,6 +1,24 @@
 # Test Strategy
 
-Status: Draft for review · 2026-11-27.
+Status: Implemented · updated 2026-11-28.
+
+## As implemented (what actually runs)
+
+| Suite | Location | Scope | Last result |
+|---|---|---|---|
+| `ActionValidatorTest` | backend/src/test/.../agent | Every validator rule (unknown refs, keyboard-only, synthetic data only, options, forbidden names, other origins, keys, Tab budget) | 10/10 pass |
+| `RulesUnitTest` | backend/src/test | Origin guard, page keys, WCAG mapping, axe signatures, language lens, target matching, masking, confidence caps, abandonment rules, severity escalation, JSON array wrapping, quote normalisation, catalogue validation | 14/14 pass |
+| `BackendApplicationTests` | backend/src/test | Context, Flyway migration on PostgreSQL 18 (Testcontainers), shipped catalogue loads | 1/1 pass |
+| `AgentEndToEndTest` | backend/src/test | Real Chromium + demo site + Postgres: ≥3 personas succeed on A and B; ordered steps with SHA-verified screenshots; evidence for every finding; planted-issue detection ≥ 80 %; comparison FIXED/PERSISTENT/NEW; review persistence and 409 on stale version; origin blocking; invalid requests | 8/8 pass |
+| `AiGuidedModeTest` | backend/src/test | Fake model: AI choice validated/labelled and grounded; ungrounded notes discarded; explanations cite real ids; out-of-list choice rejected → labelled fallback; 429 → pause → labelled fallback, run still succeeds | 3/3 pass |
+| Dashboard unit | dashboard/src/*.test.ts(x) | Format helpers, AI/fallback labels, review validation, accessible progress/alert components | 12/12 pass |
+| Manual live checks | — | Docker clean start, live Gemini evaluation, UI review persistence, cancellation, HTML report | see IMPLEMENTATION_STATUS.md |
+
+Not automated (gaps): Playwright E2E of the dashboard UI itself, axe scan of the dashboard, live `@Tag("live-ai")` test
+(no such test was written; live AI was verified manually), DB-down and disk-full failure paths.
+
+---
+Original strategy (kept for reference):
 
 ## 1. Principles
 - **No live model in the default test run.** Automated tests use the fixture `ModelGateway` (recorded or hand-written JSON responses). Live Gemini tests are tagged `@Tag("live-ai")` and run manually.

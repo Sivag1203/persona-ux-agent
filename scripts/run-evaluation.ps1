@@ -9,6 +9,9 @@ param(
     [int] $TimeoutMinutes = 12
 )
 $ErrorActionPreference = 'Stop'
+# Accept "a,b" as well as arrays (powershell -File passes comma lists as one string).
+$Journeys = @($Journeys | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+$Personas = @($Personas | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $target = (Invoke-RestMethod "$Api/api/targets") | Where-Object { $_.versionLabel -like "$Version*" } | Select-Object -First 1
 if (-not $target) { throw "No target registered for version $Version" }
 $body = @{ targetId = $target.id; journeyKeys = $Journeys; personaKeys = $Personas; mode = $Mode } | ConvertTo-Json

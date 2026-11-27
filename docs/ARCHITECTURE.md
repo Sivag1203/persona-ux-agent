@@ -1,6 +1,16 @@
 # Architecture — AI Persona-Based UX Testing Agent
 
-Status: Draft for review · 2026-11-27 · Decisions referenced as D-xx are in [DECISIONS.md](DECISIONS.md).
+Status: Implemented · updated 2026-11-28 · Decisions referenced as D-xx are in [DECISIONS.md](DECISIONS.md).
+
+> **As built (differences from the original draft below):** persistence uses Spring `JdbcClient` rather than JPA (D-18);
+> exact versions are Spring Boot 4.1.3, Spring AI 2.0.3 (google-genai 1.65.0), Playwright 1.65.1, axe-core Playwright
+> 4.14.1, PostgreSQL 18, React 19.3, Vite 8.4, TypeScript 6.0; the backend container runs Temurin 21 inside the Playwright
+> Java image (D-19); Spring AI's internal retries are disabled (`spring.ai.retry.max-attempts: 1`) so `ModelGateway` owns
+> budgets and retries; AI is used for ambiguous choices, stuck recovery, grounded page notes (`AI-NOTE`, must quote page
+> text) and cited explanations; axe `critical` maps to HIGH severity (CRITICAL is reserved for blocked journeys); a
+> targeted placeholder-label check complements axe (D-21); the dashboard is served by nginx, which proxies `/api` to the
+> backend; elements are addressed via a non-visual `data-uxa-ref` attribute set by the observation script; the "fixture"
+> mode was replaced by a test-only fake model (D-22). Endpoints that exist are listed in §6 (Jira export is not implemented).
 
 ## 1. Architectural stance
 

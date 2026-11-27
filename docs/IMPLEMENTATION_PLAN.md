@@ -1,6 +1,7 @@
 # Implementation Plan
 
-Status: Draft for review · 2026-11-27. Effort is relative: **S** ≈ ½ day, **M** ≈ 1–1.5 days, **L** ≈ 2–3 days (ASSUMPTION A-1: 10–15 working days total). Priorities P0–P4 as defined in the brief.
+Status: Executed · 2026-11-28. Phases 0.5–7 delivered except Jira export (Phase 6d). Results, defects found and open items:
+[IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Effort is relative: **S** ≈ ½ day, **M** ≈ 1–1.5 days, **L** ≈ 2–3 days (ASSUMPTION A-1: 10–15 working days total). Priorities P0–P4 as defined in the brief.
 
 ## Order and why it differs slightly from the brief
 

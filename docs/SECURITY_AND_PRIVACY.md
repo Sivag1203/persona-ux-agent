@@ -1,6 +1,15 @@
 # Security and Privacy
 
-Status: Draft for review · 2026-11-27. Scope: hackathon MVP on a single developer machine, plus the gaps to close before any production use.
+Status: Implemented · updated 2026-11-28. Scope: hackathon MVP on a single developer machine, plus the gaps to close before any production use.
+
+> **As built:** origin allowlist enforced with `BrowserContext.route` (tested), closed action set + validator for scripted
+> and AI actions (tested), forbidden-name patterns per journey, synthetic-only fill values (tested), masked step arguments
+> for email/phone/password, page text wrapped as `UNTRUSTED_PAGE_DATA`, AI notes must quote real page text, AI explanations
+> must cite real observation ids, AI-guided mode refused for targets not flagged synthetic, API key only from env (status
+> API returns configured yes/no), Spring AI request logging not enabled, artifact paths contained under the root,
+> ports bound to 127.0.0.1, CSP on the HTML report. Screenshots are **not** sent to the model (text only). Not built: the
+> scheduled retention job (deletion is available per evaluation via `DELETE /api/evaluations/{id}`), screenshot masking
+> selectors, authentication. The demo shop's hostile review and external "Follow us" link exercise these controls on every run.
 
 ## 1. Assets
 | Asset | Why it matters |

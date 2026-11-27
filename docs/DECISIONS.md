@@ -10,7 +10,7 @@ Status: Draft for review · 2026-11-27. Each decision: context → decision → 
 | D-04 | Monorepo layout | Accepted (proposed) |
 | D-05 | Hybrid agent: deterministic first, LLM at decision points | Accepted (proposed) |
 | D-06 | Structured output via BeanOutputConverter + own validation | Accepted (proposed) |
-| D-07 | Gemini model choice and call budgets for free tier | **OPEN** (needs quota check) |
+| D-07 | Gemini model choice and call budgets for free tier | Accepted — gemini-3.5-flash-lite (2026-11-27) |
 | D-08 | Honest fallback modes (scripted, fixture) | Accepted (proposed) |
 | D-09 | Ref-based element addressing; no selectors from the model | Accepted (proposed) |
 | D-10 | Polling instead of SSE/WebSocket | Accepted (proposed) |
@@ -19,8 +19,14 @@ Status: Draft for review · 2026-11-27. Each decision: context → decision → 
 | D-13 | Demo app: own static Vite site with A/B variants | Accepted (proposed) |
 | D-14 | Persona/journey as versioned YAML | Accepted (proposed) |
 | D-15 | Fingerprint excludes persona; findings aggregated per evaluation | Accepted (proposed) |
-| D-16 | No dashboard authentication in MVP | **OPEN** (confirm) |
-| D-17 | Testcontainers for integration tests | Accepted, depends on D-12 |
+| D-16 | No dashboard authentication in MVP | Assumed (not contradicted); ports bound to 127.0.0.1 |
+| D-17 | Testcontainers for integration tests | Accepted and in use |
+| D-18 | JdbcClient instead of JPA/Hibernate | Accepted (implementation) |
+| D-19 | Temurin 21 JRE inside the Playwright Java image | Accepted (implementation) |
+| D-20 | Backend runs in UTC | Accepted (implementation) |
+| D-21 | Targeted placeholder-label check beside axe-core | Accepted (implementation) |
+| D-22 | Recorded-response "fixture" mode replaced by test-only fake model | Accepted (scope) |
+| D-23 | Jira export deferred | Accepted (scope) |
 
 ---
 
@@ -105,6 +111,45 @@ docker-compose.yml, .env.example, .gitignore, README.md
 
 ### D-17 Testcontainers
 - **Decision:** Postgres integration tests via Testcontainers when Docker is available; otherwise a `local-postgres` profile against a native instance. Depends on D-12.
+
+### D-07 resolution (2026-11-27)
+User-verified AI Studio quotas: Gemini 3.5 Flash-Lite and 3.1 Flash-Lite 500 RPD / 15 RPM / 250k TPM; Gemini 3.8 Flash
+10 RPD / 3 RPM / 10k TPM. Decision: `gemini-3.5-flash-lite` for actions and explanations, `gemini-3.1-flash-lite` as
+alternative, 3.8 Flash not used by default. Budgets: 8 calls/run, 150/day, 12 RPM client-side. Observed: a 4-persona
+AI-guided evaluation used 16 run calls + 4 explanation calls.
+
+### D-18 JdbcClient instead of JPA
+- **Context:** Boot 4 uses Jackson 3; Hibernate's JSON mapping of jsonb columns depends on its format mapper, and axe-core
+  Java pulls Jackson 2 onto the classpath — an avoidable source of surprises. The schema is small and queries are explicit.
+- **Decision:** `spring-boot-starter-jdbc` with `JdbcClient`, explicit SQL, `cast(:x as jsonb)`, Jackson 3 for (de)serialisation.
+  Optimistic locking implemented with a `version` column in the UPDATE.
+- **Trade-off:** More SQL by hand; no entity mapping. Acceptable at this size.
+
+### D-19 Java 21 in the browser container
+The official `mcr.microsoft.com/playwright/java:v1.65.1-noble` image ships OpenJDK 25 and no curl. To honour the Java 21
+mandate the runtime copies `/opt/java/openjdk` from `eclipse-temurin:21-jre`; the health check uses bash `/dev/tcp`.
+
+### D-20 UTC
+PostgreSQL 18 rejected the legacy zone id `Asia/Calcutta` sent by the JDBC driver at connection start. The backend sets
+the JVM default zone to UTC (all timestamps are `timestamptz`).
+
+### D-21 Placeholder-only labels
+axe-core accepts placeholder text as an accessible name, so it does not flag placeholder-as-label (planted PI-04). A
+targeted check records the source of each field's name (`nameFrom`) and reports placeholder-only fields as HEURISTIC
+(WCAG 3.3.2), not as an axe violation.
+
+### D-22 Fixture mode
+The plan's recorded-response demo mode was not built: prompt hashes change with dynamic page content (order numbers, run
+ids), so replay would rarely match. Automated tests use a deterministic fake `ModelClient`; the demo fallback is the
+scripted mode, which is labelled in the UI.
+
+### D-23 Jira export
+P4 per the plan; not implemented so the core could be verified end to end. Extension point: an `IssueTrackerExporter`
+reading ACCEPTED findings and recording `jira_export` rows (table already exists).
+
+### Severity mapping change (ARCHITECTURE §5.3)
+axe `critical` now maps to HIGH (not CRITICAL). CRITICAL is reserved for evidence that the task was blocked (journey
+abandoned, keyboard-unreachable control on the path), so a missing alt on a listing image does not outrank a blocked checkout.
 
 ## Decisions still to resolve before/at Phase 1
 1. D-07 model IDs and quota (your AI Studio page).

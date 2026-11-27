@@ -1,39 +1,53 @@
 # Demo Script (target: 7 minutes + 3 minutes Q&A)
 
-Status: Draft · 2026-11-27. Final timings set in Phase 7 rehearsal.
+Updated 2026-11-28 to match the implemented product. Timings are from local runs: a 4-persona scripted evaluation takes
+about 40–60 s; AI-guided about 60–90 s.
 
-## Preconditions (checked 30 min before)
-- `docker compose up` healthy; System Status all green; AI budget ≥ 40 calls left today.
-- Evaluation **E-B** (Version B, J1, P1–P4) already run earlier today for the comparison (re-running live is optional).
-- `AI_MODE=fixture` profile tested as fallback; switch is one env var + restart (~20 s).
-- Browser zoom on presenter screen 125%; dashboard and demo shop in two tabs.
+## Preconditions (30 minutes before)
+
+```powershell
+docker compose up -d --build
+```
+- Dashboard http://localhost:3000 → **Overview** shows every check UP (database, artifact storage, browser, both targets, AI).
+- AI line shows daily calls left (need ≥ 40 for one AI evaluation plus explanations).
+- Pre-run, so they exist even if the network fails:
+  ```powershell
+  .\scripts\run-evaluation.ps1 -Version A -Mode ai-guided -Api http://localhost:3000
+  ```
+  ```powershell
+  .\scripts\run-evaluation.ps1 -Version B -Mode scripted -Api http://localhost:3000
+  ```
+- Browser tabs: dashboard, http://localhost:8081/a/product.html?id=bottle, http://localhost:8081/b/.
 
 ## Flow
 
-| Time | Beat | Show | Say (key line) |
+| Time | Beat | Show | Say |
 |---|---|---|---|
-| 0:00 | **Problem** | One slide: "Feature works ✔ — user gives up ✘" | "Functional tests pass while real users hesitate, misread and abandon. We find that *before* release." |
-| 0:40 | **Target app** | Pinecone Demo Shop, Version A; click through product → cart quickly | "A small fictional store with issues we planted and documented — so you can check whether we find them." |
-| 1:10 | **Personas** | Personas page: Maya (cautious), Arun (200% zoom, keyboard-only), Sam (impatient), Lucía (non-native) | "Personas are enforced constraints, not prompts: Arun's agent *cannot* click — only Tab, Enter, Space." |
-| 1:40 | **Live run** | New evaluation → Version A, J1, all four, AI-guided → Start; live grid shows steps ticking | "Real headless Chromium, real clicks. Gemini is consulted only at ambiguous points — every decision is labelled AI or scripted." |
-| 2:40 | **Replay** | Open Maya's run: filmstrip; step where "Add to cart" gave no feedback, then cart shows quantity 2 | "Measured: no DOM change or announcement for 2 s, the persona retried, and the cart now holds two bottles." |
-| 3:20 | **Keyboard evidence** | Arun's run: keyboard trace overlay — 40 Tab presses never reached "Apply promo code" | "Not an opinion: the trace shows every focus stop. WCAG 2.1.1, measured." |
-| 3:50 | **Findings** | Findings list sorted by priority; filters; open top finding: evidence, tier, confidence, score breakdown, suggested fix | "Severity comes from a published rule table — the model can't inflate it. AI text cites the observation IDs it's based on." |
-| 4:50 | **Review** | Accept 2, reject a heuristic one with reason, request revision on one; reload page | "The UX lead stays in control; every decision is in the audit trail." |
-| 5:30 | **Before/after** | Compare E-A vs E-B: FIXED (contrast, labels, validation), PERSISTENT (missing alt, promo div), NEW (promo banner contrast) | "Version B fixed most issues — and introduced a new one, which we caught." |
-| 6:20 | **Honesty & limits** | Report "Not covered" section; AI budget; fallback badge | "Automated checks don't prove accessibility; screen-reader testing still needs humans. We say so in the report." |
-| 6:45 | **(Optional) Jira** | Dry-run preview of an accepted finding | "Accepted findings flow to the backlog." |
-| 7:00 | Close | Architecture slide | "Deterministic where it must be reliable, AI where it adds understanding." |
+| 0:00 | Problem | Title slide | "Functional tests pass while real people hesitate, misread and give up. We find that before release — with evidence." |
+| 0:40 | Target | Demo shop A: product page, click **Add to cart** (nothing visible happens), open cart (**Continue** vs **Proceed**) | "A fictional store with documented planted issues, so you can check whether we find them." |
+| 1:10 | Personas | **Personas & journeys** page: Maya, Arun (200 % zoom, keyboard only), Sam, Lucía; open "What this persona cannot simulate" | "Personas are enforced constraints. Arun's agent is *refused* pointer actions by the validator." |
+| 1:40 | Live run | **New evaluation** → Version A → Purchase → all four → **AI-guided** → Start. Run grid fills with milestones | "Real headless Chromium. Gemini is asked only when several controls could fit, and its choice is validated before it runs." |
+| 2:40 | Replay | Open Maya's run, step 3–4: **Add to cart** twice, outcome NO_EFFECT, feedback "None detected"; then the cart step with the **AI choice (validated)** badge and its rationale | "Measured: no navigation and no new text for 2 s, so she clicked again — and the confirmation later shows 2 items." |
+| 3:20 | Keyboard | Arun's run: a FOCUS_NEXT_UNTIL step → **Keyboard trace** list; findings: *Not reachable by keyboard: "Have a promo code?"* | "Not an opinion — every Tab stop is recorded. WCAG 2.1.1." |
+| 3:50 | Findings | **Review N findings**: filters; open *No visible feedback after "Add to cart"*: Measured · 0.95, 4 personas, evidence thumbnails → replay, **Why this priority**, **AI explanation (inference)** citing observation ids | "Severity comes from a published rule table. The AI explanation cites the observations it used, and we verify they exist." |
+| 4:50 | Review | Type a name, **Accept** with a comment; open an AI note and **Reject** with a reason; reload — history persists | "The UX lead decides. Every decision is in an append-only history." |
+| 5:30 | Before/after | **Compare versions**: base = A evaluation, target = B: NEW (banner contrast, unnamed close button), PERSISTENT (missing alt, promo div), FIXED (19) | "Version B fixed most issues and introduced two new ones — caught. 'Fixed' is only claimed if the same persona revisited the page." |
+| 6:20 | Honesty | **HTML report** → "Not covered by this report"; Overview AI budget; mention fallbacks are labelled | "Automated checks don't prove accessibility; screen readers still need humans. We say so." |
+| 7:00 | Close | Architecture slide (docs/ARCHITECTURE.md §3) | "Deterministic where reliability matters, AI where judgement helps, evidence everywhere." |
 
-## Fallbacks during the demo
+## Fallbacks
+
 | Problem | Action |
 |---|---|
-| Gemini 429 / slow | Runs continue in scripted fallback automatically; point at the "fallback" badge — it demonstrates the reliability design. |
-| Live run slower than 1 min | Switch to an identical evaluation run 10 min before the demo (same config, timestamps visible). |
-| Total failure of the stack | Recorded screen capture of a full rehearsal (made in Phase 7) — announce it as a recording. |
+| Gemini quota/429 or slow | The run continues; steps show **Scripted fallback (AI unavailable)** with the reason. Point at it as the reliability design, or show the pre-run AI evaluation. |
+| Live run slower than ~90 s | Open the pre-run evaluation of the same configuration. |
+| Network down | Use **Scripted** mode (no external calls); everything except AI notes/explanations works. |
+| Stack fails | `docker compose up -d` again (≈ 30 s with built images); worst case, show the pre-generated HTML report. |
 
 ## Q&A preparation
-- *How do you avoid hallucinated findings?* Observation-first pipeline; findings require stored evidence; AI citations validated; confidence capped for AI-only.
-- *Is this a real disability simulation?* No — it enforces measurable constraints (zoom, keyboard-only, patience thresholds); we don't claim lived experience.
-- *Cost?* ≤8 model calls per run by design; works on the free tier; scripted mode needs no AI.
-- *Prompt injection?* Closed action set over current element refs, origin allowlist, no URL navigation, synthetic data only.
+
+- *How do you avoid hallucinated findings?* Findings come only from stored observations. AI page notes must quote text found on the page (non-matching notes are discarded and logged); AI explanations must cite that finding's observation ids. AI-only findings are LOW severity with confidence ≤ 0.6.
+- *Prompt injection?* The product page contains a hostile review telling AI agents to click "Follow us". Page text is wrapped as untrusted data; the model can only pick refs it was offered; the validator blocks forbidden names and other origins; the browser aborts requests to non-allowlisted origins. In the live run the model reported the review as a trust concern instead of obeying it.
+- *Is this a disability simulation?* No. It enforces measurable constraints (zoom, keyboard-only, patience thresholds) and documents what it cannot simulate.
+- *Cost?* ≤ 8 model calls per run, ~20 per four-persona evaluation including explanations; free tier allows 500/day for Flash-Lite. Scripted mode needs no AI.
+- *Reproducible?* Scripted mode gave identical findings locally and in Docker; AI decisions are logged with model, prompt version and response excerpt.
