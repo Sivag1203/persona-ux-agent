@@ -9,8 +9,11 @@ Docker Desktop 4.100.1, JDK 21.0.13, Node 24.14). Nothing is reported as passing
 requirement mapping are in [`PRODUCT_REFINEMENT_PLAN.md`](PRODUCT_REFINEMENT_PLAN.md); decisions D-24 … D-31 in
 [`DECISIONS.md`](DECISIONS.md). The MVP record (phases 0–7) is kept at the end of this file.
 
-**Not verified live:** Jira (no credentials — automated tests use a fake Jira server only); a test run against a real
-external website (policy, redirect and restriction behaviour are covered by automated tests against local servers).
+**Jira verified live** on 2026-11-28 against Jira Cloud (project KAN) — see *Live Jira verification*. Jira failure cases
+(timeouts, deleted issues, auth errors) and Data Center were exercised only against a fake Jira server.
+
+**Not verified live:** a test run against a real external website (policy, redirect and restriction behaviour are
+covered by automated tests against local servers).
 
 ## Requirements completed
 
@@ -30,7 +33,7 @@ external website (policy, redirect and restriction behaviour are covered by auto
 | Persona and journey management: CRUD, duplicate, activate/deactivate, versioned | Done | `CatalogService`, `CatalogController`, `PersonasPage`, `JourneysPage` |
 | Spring Security, roles TESTER / REVIEWER / ADMIN, secure first user, rate limiting, CSRF, logout | Done | `auth/*`, V3 |
 | PDF and XLSX through one "Export report" menu, formula-injection escaping | Done; both downloaded from the running stack (PDF 1.2 MB, XLSX 17 KB, correct content types) | `ReportExporter`, `TestRunPage` |
-| Jira export with duplicate prevention (correlation key, DB uniqueness, claim, search-before-create, ambiguous-timeout reconciliation, review-state independence) | Done; **mock-verified only** | `integration/jira/*`, V5 |
+| Jira export with duplicate prevention (correlation key, DB uniqueness, claim, search-before-create, ambiguous-timeout reconciliation, review-state independence) | Done; verified live on Jira Cloud (create, reuse, cross-run reuse, label search); failure cases against a fake Jira only | `integration/jira/*`, V5 |
 | Optional: lifecycle (Fixed, Reopened), cross-run recurrence, filters, rerun, audit history, preflight | Done | `ReviewService`, `FindingAggregator`, `IssuesPage`, `TestRunService.preflight` |
 | Optional: dashboard accessibility scan | Done manually (axe-core in the in-app browser, both themes); not an automated test | see *Verification* |
 | Optional: onboarding | Partial: empty states and page leads explain each area; no guided tour | — |
@@ -57,7 +60,7 @@ external website (policy, redirect and restriction behaviour are covered by auto
 
 | Command / check | Outcome |
 |---|---|
-| `backend> mvnw test` (after the last code change) | **68 tests, 0 failures, 0 errors** — ActionValidatorTest 10, AgentEndToEndTest 11, AiGuidedModeTest 3, BackendApplicationTests 1, CatalogExternalAndReportTest 11, JiraExportTest 8, RulesUnitTest 15, SecurityAndReviewTest 9 |
+| `backend> mvnw test` (after the last code change) | **72 tests, 0 failures, 0 errors** — ActionValidatorTest 10, AgentEndToEndTest 11, AiGuidedModeTest 3, BackendApplicationTests 1, CatalogExternalAndReportTest 11, ErrorResponsesOverHttpTest 4, JiraExportTest 8, RulesUnitTest 15, SecurityAndReviewTest 9 |
 | `dashboard> npx tsc -b --noEmit` | exit 0 |
 | `dashboard> npx vitest run` | **14 tests passed** (2 files) |
 | `docker compose -p uxagent-final up -d --build` (fresh volumes, earlier in this phase) | all 4 services healthy in 208 s; first administrator created from env |
@@ -77,6 +80,8 @@ external website (policy, redirect and restriction behaviour are covered by auto
 | Inside Docker, `http://localhost:<any port>` was accepted as a "local demo target" (bare `localhost`/`127.0.0.1` on the allow-list; inside the container that is the backend itself) — an SSRF path for signed-in testers | Allow-list entries are now `host:port`; Docker allows only `demo-app:8081`, local development `localhost:8081`/`127.0.0.1:8081`; unit test added. Found by checking preflight messages against the running stack |
 | Every dashboard `PUT` (persona/journey edits, user changes) returned 403 "Invalid CORS request" behind the nginx proxy: CORS allowed only GET/POST/DELETE. MockMvc tests send no `Origin`, so they missed it | PUT added; regression test with an `Origin` header (fails with 403 without the fix, verified); `PUT /api/admin/users/{id}` returns 200 on the rebuilt stack |
 | `/api/auth/me` listed Spring Security 7's `FACTOR_PASSWORD` authority as a role (shown in the user menu) | Only `ROLE_*` authorities are returned; test asserts it |
+| **Every API error (400 validation, 404, 409 conflict) reached the browser as an empty 403**, so the dashboard showed "You do not have permission to do this." instead of the real message. `ResponseStatusException` was forwarded to `/error`, which the security rules denied. MockMvc never performs that forward, so the tests could not see it (found during the live Jira check) | ProblemDetail responses enabled (`spring.mvc.problemdetails.enabled`) and the ERROR dispatch permitted; new `ErrorResponsesOverHttpTest` against a real embedded server (3 of 4 tests fail without the fix — verified) |
+| Every repeated Jira export added a history entry "changed jira from null to KEY" | History is recorded once per link per issue; test asserts a single entry |
 | Explore journey listed in the journey dropdown and labelled "Scripted journey" | Filtered from the journey list (it is the Explore mode); labelled "Explore journey" |
 | All personas abandoned at the start page in Docker after the redirect hardening | Chromium Private Network Access: demo targets resume navigation normally (D-29) |
 | Brand link accessible name mismatch; dark-theme highlight label contrast 3.2:1 | Visible name used; fixed label colour (≥ 4.5:1) |
@@ -96,17 +101,31 @@ sensitive fields refused; synthetic data only; AI on real sites opt-in; XLSX for
 Correlation key `uxa-` + sha256(app | journey | fingerprint)[0..20] (same in Java and the V5 backfill), primary key of
 `jira_issue` and a Jira label. Export: insert-claim → label search → link (reused) or create → LINKED.
 
-| Edge case | Behaviour | Tested |
-|---|---|---|
-| Repeated clicks / concurrent exports | One claim wins; others see PENDING or LINKED; exactly one create | yes (8 threads) |
-| Reopen and re-accept | Same key → existing link; no new issue | yes |
-| Same problem in a later run | Same key → reuses the issue | yes |
-| Create times out / 5xx (ambiguous) | NEEDS_RECONCILIATION; next attempt searches first (30 s cooldown for search-index lag) | yes |
-| Search index lag longer than the cooldown | **Residual risk**: a duplicate is possible; the label identifies it | no |
-| Stale PENDING claim (crashed process) | Taken over after 2 min | no (logic only) |
-| Linked issue deleted in Jira | INVALID_LINK; only an explicit Re-link searches/creates again | yes |
-| Auth, permission, outage errors | FAILED with an understandable reason; nothing created | yes |
-| Review status | Export never changes it; only ACCEPTED/FIXED can be exported | yes |
+| Edge case | Behaviour | Fake Jira test | Live Jira Cloud |
+|---|---|---|---|
+| Repeated clicks | Existing link returned after checking the issue still exists | yes | yes (KAN-1 returned) |
+| Concurrent exports | One claim wins; others see PENDING or LINKED; exactly one create | yes (8 threads, first export) | 5 parallel exports of an already linked issue → all KAN-1 (first-export race not tried live) |
+| Reopen and re-accept | Same key → existing link; no new issue | yes | — |
+| Same problem in a later run | Same key → reuses the issue | yes | yes (UXF-0036 → KAN-1) |
+| Local link lost after a create (crash, restore) | Label search finds the issue → linked as reused | yes | yes (found KAN-1 by label in 0.7 s; no KAN-2) |
+| Create times out / 5xx (ambiguous) | NEEDS_RECONCILIATION; next attempt searches first (30 s cooldown for search-index lag) | yes | no |
+| Search index lag longer than the cooldown | **Residual risk**: a duplicate is possible; the label identifies it | no | no |
+| Stale PENDING claim (crashed process) | Taken over after 2 min | no (logic only) | no |
+| Linked issue deleted in Jira | INVALID_LINK; only an explicit Re-link searches/creates again | yes | no (would require deleting a real issue) |
+| Auth, permission, outage errors | FAILED with an understandable reason; nothing created | yes | no |
+| Review status | Export never changes it; only ACCEPTED/FIXED can be exported | yes | yes (OPEN issue → 409 "Only accepted issues…") |
+
+### Live Jira verification (2026-11-28, Jira Cloud, project KAN)
+
+| Step | Result |
+|---|---|
+| Administration → Test connection | "Connected as <account>; project KAN is accessible." |
+| Export UXF-0008 while still *Needs review* | 409 "Only accepted issues can be exported to Jira (current status: OPEN)" (after the error-response fix below) |
+| Accept UXF-0008, export | **KAN-1 created** (≈ 2.6 s), state LINKED, link shown on the issue page, history entry "Created Jira issue KAN-1" |
+| Export again; then 5 parallel exports | All return KAN-1; nothing created |
+| Same problem from a later run (UXF-0036), accept + export | Linked to KAN-1 |
+| Delete the local `jira_issue` row, export again | Jira label search found KAN-1 → linked as REUSED; no KAN-2 |
+| Result in Jira | Exactly one issue (KAN-1) was created by this verification. Its rendered content was not inspected in the Jira UI by me |
 
 ## External-website capabilities and limits
 
@@ -119,7 +138,8 @@ Correlation key `uxa-` + sha256(app | journey | fingerprint)[0..20] (same in Jav
 
 ## Known limitations and deferred items
 
-- Jira verified against a fake server only; no Jira status sync back into the app; screenshots not attached to Jira.
+- Jira failure cases (timeouts, deleted issues, auth) and Data Center verified against a fake server only; no Jira status
+  sync back into the app; screenshots not attached to Jira.
 - No bulk review actions; no CSV export (PDF/XLSX/HTML/JSON exist).
 - No automated Playwright E2E or axe test of the dashboard (the scan was run by hand).
 - No sign-in support for external websites; no OIDC/MFA; login throttle in memory per instance.

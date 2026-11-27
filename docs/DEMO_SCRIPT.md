@@ -60,6 +60,6 @@ docker compose up -d --build
 - *Can it test our real site?* Yes for public HTTPS pages without sign-in. Private addresses are refused by design; sign-in
   flows are not supported (passwords are never typed). AI on real sites needs an explicit opt-in because of free-tier data terms.
 - *Duplicate Jira tickets?* Database claim on a correlation key, Jira label search before create, reconciliation after
-  timeouts. Verified against a fake Jira server in automated tests; not yet against a live instance.
+  timeouts. Verified live on Jira Cloud (create, repeat, later-run reuse, label search after the local link was lost) and against a fake Jira server for failure cases.
 - *Is this a disability simulation?* No. It enforces measurable constraints and documents what it cannot simulate.
 - *Cost?* ≤ 8 model calls per scripted-journey run (25 for goal runs); free tier allows 500/day for Flash-Lite. Deterministic mode needs no AI.

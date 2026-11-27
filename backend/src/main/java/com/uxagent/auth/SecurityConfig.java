@@ -1,5 +1,7 @@
 package com.uxagent.auth;
 
+import jakarta.servlet.DispatcherType;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -50,6 +52,9 @@ public class SecurityConfig {
                 .csrf(c -> c.spa())
                 .securityContext(s -> s.securityContextRepository(contextRepository))
                 .authorizeHttpRequests(a -> a
+                        // The container's error forward must keep the original status; without this every error
+                        // response turned into an empty 403 because /error fell under denyAll().
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me", "/api/auth/csrf", "/api/auth/status").permitAll()

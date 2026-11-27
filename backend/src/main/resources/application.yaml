@@ -10,6 +10,11 @@ spring:
   threads:
     virtual:
       enabled: false
+  mvc:
+    # Write RFC 9457 ProblemDetail bodies for ResponseStatusException (400/404/409 with their message) directly,
+    # instead of forwarding to /error.
+    problemdetails:
+      enabled: true
   jackson:
     deserialization:
       # Omitted numbers/booleans in API bodies mean 0/false; validation rejects values that matter.

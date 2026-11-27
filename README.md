@@ -99,8 +99,7 @@ Accepted (or fixed) issues can be exported one at a time from the issue page. Co
 *Administration → Jira integration → Test connection* checks the credentials and project. Duplicate prevention: each
 issue carries a stable correlation key (also used as a Jira label). The exporter claims the key in the database,
 searches Jira for the label before creating, and if a create times out it marks the export *Needs reconciliation*
-and searches again before any retry. **The integration has been tested only against a mock Jira server; it has not
-been verified against a live Jira instance.**
+and searches again before any retry. Verified live against Jira Cloud on 2026-11-28 (project KAN): connection test, issue creation (KAN-1), repeat and concurrent exports reusing it, the same problem from a later run reusing it, and label search finding it after the local link was removed. Not exercised live: Data Center, timeouts/ambiguous creates, deleted issues and auth errors (covered by automated tests against a fake Jira server).
 
 ## Environment variables (`.env`)
 
@@ -179,6 +178,6 @@ scripts/     dev-backend.ps1, run-evaluation.ps1
 
 ## Known limitations
 
-See [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md). In short: Jira verified only against a mock,
-no sign-in support for external websites, Chromium only, no screen-reader simulation, zoom approximated by
+See [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md). In short: Jira failure cases verified only against a
+fake server, no sign-in support for external websites, Chromium only, no screen-reader simulation, zoom approximated by
 viewport/device scale, personas are enforced constraints rather than real users.

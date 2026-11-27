@@ -104,7 +104,8 @@ class JiraExportTest {
         var stored = JIRA.issues.get(first.issueKey());
         assertThat(stored.labels()).contains(findings.find(id).orElseThrow().correlationKey(), "ux-agent", "severity-high", "priority-p1");
         assertThat(stored.fields().get("raw").toString()).contains("https://ux-agent.example.test/issues/").contains("Steps to reproduce");
-        assertThat(findings.reviewEvents(id)).anyMatch(e -> e.action().equals("JIRA_EXPORT"));
+        // One history entry for the link; repeated exports that change nothing add none.
+        assertThat(findings.reviewEvents(id)).filteredOn(e -> e.action().equals("JIRA_EXPORT")).hasSize(1);
         assertThat(findings.find(id).orElseThrow().status()).isEqualTo("ACCEPTED"); // export never changes review status
     }
 

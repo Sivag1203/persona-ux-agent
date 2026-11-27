@@ -189,7 +189,13 @@ public class JiraExportService implements ReportExporter.JiraKeys {
             return new Outcome(row.reused() ? "REUSED" : "LINKED", row.issueKey(), row.issueUrl(),
                     "Already exported as " + row.issueKey() + " (could not verify it right now: " + e.getMessage() + ").");
         }
-        audit(f, actor, "Export requested again; reused existing Jira issue " + row.issueKey(), row.issueKey());
+        // Record the link once per issue occurrence (e.g. the same problem in a later run); repeated clicks change nothing
+        // and would only fill the history with "changed jira from null to KEY" entries.
+        boolean alreadyRecorded = jdbc.sql("select count(*) from review_event where finding_id = :f and action = 'JIRA_EXPORT' and new_value = :k")
+                .param("f", f.id()).param("k", row.issueKey()).query(Integer.class).single() > 0;
+        if (!alreadyRecorded) {
+            audit(f, actor, "Linked to Jira issue " + row.issueKey() + ", already exported for this problem", row.issueKey());
+        }
         return new Outcome(row.reused() ? "REUSED" : "LINKED", row.issueKey(), row.issueUrl(),
                 "Already exported as " + row.issueKey() + "; the existing issue was reused.");
     }

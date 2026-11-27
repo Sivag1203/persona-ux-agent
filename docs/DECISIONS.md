@@ -28,7 +28,7 @@ Status: MVP decisions 2026-11-27; product-refinement decisions D-24 to D-31 adde
 | D-22 | Recorded-response "fixture" mode replaced by test-only fake model | Accepted (scope) |
 | D-23 | Jira export deferred | Superseded by D-25 (2026-11-28) |
 | D-24 | Session authentication with roles, built before Jira | Accepted (refinement R-1) |
-| D-25 | Jira export keyed by a correlation key, mock-verified only | Accepted (R-2, R-3) |
+| D-25 | Jira export keyed by a correlation key | Accepted (R-2, R-3); verified live on Jira Cloud 2026-11-28 |
 | D-26 | Personas/journeys managed in PostgreSQL, YAML as seed | Accepted (R-6) |
 | D-27 | Human severity/priority overrides beside rule suggestions | Accepted (R-4) |
 | D-28 | External websites: public-address policy, hop-by-hop redirects | Accepted (R-7) |
@@ -188,7 +188,7 @@ The full requirement mapping is in `docs/PRODUCT_REFINEMENT_PLAN.md` (R-1 … R-
   30 s cooldown for search-index lag) before creating. A stale PENDING claim (> 2 min) may be taken over. A linked issue
   that no longer exists becomes INVALID_LINK and only an explicit *Re-link* acts on it. Only ACCEPTED or FIXED issues
   can be exported; export never changes review status.
-- **Verification:** automated tests against a local fake Jira server only. **Not verified against a live Jira.**
+- **Verification:** automated tests against a local fake Jira server, and live against Jira Cloud on 2026-11-28 (project KAN): connection test, issue creation (KAN-1), repeat and concurrent exports reusing it, the same problem from a later run reusing it, and label search finding it after the local link was removed. Not exercised live: Data Center, ambiguous timeouts, deleted issues, auth/permission failures, concurrent *first* exports.
 - **Residual risk:** If Jira's search index lags longer than the cooldown after an ambiguous create, a duplicate is
   still possible; the label makes it easy to find and merge.
 
