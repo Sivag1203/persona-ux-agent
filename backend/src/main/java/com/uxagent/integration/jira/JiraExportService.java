@@ -268,9 +268,13 @@ public class JiraExportService implements ReportExporter.JiraKeys {
             fields.put("description", adf(f, steps, facts));
         } else {
             StringBuilder sb = new StringBuilder();
-            sb.append(f.userImpact()).append("\n\n*Steps to reproduce*\n");
+            sb.append("*What happened*\n").append(f.description()).append("\n\n");
+            sb.append("*Why it matters*\n").append(f.userImpact()).append("\n\n*Steps to reproduce*\n");
             steps.forEach(s -> sb.append("# ").append(s).append('\n'));
-            sb.append("\n*Suggested fix*\n").append(f.suggestedFix()).append("\n\n");
+            sb.append("\n*Expected behaviour*\n").append(f.suggestedFix()).append("\n\n");
+            if (f.technicalDetails() != null) {
+                sb.append("*Technical details*\n{noformat}\n").append(f.technicalDetails()).append("\n{noformat}\n\n");
+            }
             facts.forEach(x -> sb.append("*").append(x[0]).append(":* ").append(x[1]).append('\n'));
             fields.put("description", sb.toString());
         }
@@ -279,11 +283,18 @@ public class JiraExportService implements ReportExporter.JiraKeys {
 
     private static Map<String, Object> adf(Finding f, List<String> steps, List<String[]> facts) {
         List<Object> content = new ArrayList<>();
+        content.add(heading("What happened"));
+        content.add(paragraph(text(f.description())));
+        content.add(heading("Why it matters"));
         content.add(paragraph(text(f.userImpact())));
         content.add(heading("Steps to reproduce"));
         content.add(Map.of("type", "orderedList", "content", steps.stream().map(s -> Map.of("type", "listItem", "content", List.of(paragraph(text(s))))).toList()));
-        content.add(heading("Suggested fix"));
+        content.add(heading("Expected behaviour"));
         content.add(paragraph(text(f.suggestedFix())));
+        if (f.technicalDetails() != null) {
+            content.add(heading("Technical details"));
+            content.add(Map.of("type", "codeBlock", "content", List.of(text(f.technicalDetails()))));
+        }
         content.add(heading("Details"));
         content.add(Map.of("type", "bulletList", "content", facts.stream().map(x -> Map.of("type", "listItem", "content",
                 List.of(paragraph(Map.of("type", "text", "text", x[0] + ": ", "marks", List.of(Map.of("type", "strong"))), text(x[1]))))).toList()));

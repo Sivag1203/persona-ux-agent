@@ -51,12 +51,18 @@ export function IssueDetailPage() {
             <p className="pre">{f.description}</p>
             <h3>Why it matters</h3>
             <p>{f.userImpact}</p>
-            <h3>Suggested fix</h3>
+            <h3>Expected behaviour</h3>
             <p>{f.suggestedFix}</p>
             <p className="muted small">
               Journey: {f.journeyKey} · Page: {f.pageKey ?? '—'} · Personas: {f.personasAffected.join(', ')}
               {d.run?.target ? ` · Target: ${d.run.target}` : ''}
             </p>
+            {f.technicalDetails && (
+              <details className="tech-details">
+                <summary>Technical details</summary>
+                <pre>{f.technicalDetails}</pre>
+              </details>
+            )}
           </section>
 
           {f.aiExplanation && (
@@ -66,7 +72,7 @@ export function IssueDetailPage() {
               </h2>
               {f.aiExplanation.userImpact ? <p>{String(f.aiExplanation.userImpact)}</p> : null}
               {f.aiExplanation.explanation ? <p>{String(f.aiExplanation.explanation)}</p> : null}
-              {f.aiExplanation.suggestedFix ? <p><strong>AI-suggested fix:</strong> {String(f.aiExplanation.suggestedFix)}</p> : null}
+              {f.aiExplanation.suggestedFix ? <p><strong>AI-suggested expected behaviour:</strong> {String(f.aiExplanation.suggestedFix)}</p> : null}
               <p className="muted small">Based only on the recorded evidence listed below.</p>
             </section>
           )}

@@ -92,7 +92,7 @@ public class ExplanationService implements EvaluationService.FindingsEnricher {
                                 return Optional.of("finding " + x.findingId() + " must cite only its own observation ids " + allowed);
                             }
                             if (blank(x.explanation()) || blank(x.suggestedFix()) || x.explanation().length() > 1200) {
-                                return Optional.of("finding " + x.findingId() + " needs an explanation and a suggested fix");
+                                return Optional.of("finding " + x.findingId() + " needs an explanation and an expected behaviour");
                             }
                         }
                         return Optional.empty();

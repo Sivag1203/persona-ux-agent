@@ -166,6 +166,10 @@ each independently with an optional reason; changes are audited and carried over
 Screenshots highlight the real element only when the browser measured its position; otherwise the issue page says the
 location could not be pinpointed.
 
+Every issue is written for manual testers in plain English — **What happened**, **Why it matters** and **Expected
+behaviour** — based on the recorded evidence. **Technical details** (rule, affected elements, pages, WCAG, raw
+observations) are kept separately, folded under the issue text and in their own column/section in exports and Jira.
+
 ## Repository layout
 
 ```

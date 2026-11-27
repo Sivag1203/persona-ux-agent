@@ -29,7 +29,7 @@ public class FindingStore {
             boolean severityOverridden, String priority, String suggestedPriority, boolean priorityOverridden, double priorityScore,
             Map<String, Object> scoreBreakdown, double confidence, String evidenceTier, List<String> personasAffected,
             int occurrences, String occurrence, Long previousFindingId, String status, Long duplicateOfId, int revision, int version,
-            OffsetDateTime createdAt, OffsetDateTime updatedAt, String correlationKey) {
+            OffsetDateTime createdAt, OffsetDateTime updatedAt, String correlationKey, String technicalDetails) {
     }
 
     /** Jira link state for a finding (via its correlation key). */
@@ -311,6 +311,26 @@ public class FindingStore {
                 .update() == 1;
     }
 
+    /**
+     * Stores the plain-language text. What happened and Expected behaviour are left alone when a reviewer revised them
+     * (text_source = REVIEWER); title, Why it matters and the technical details are always refreshed. Status, severity,
+     * priority and version are not touched.
+     */
+    public void applyText(long id, IssueWriter.IssueText t) {
+        jdbc.sql("""
+                update finding set title = :t, user_impact = :w, technical_details = :td,
+                    description = case when text_source = 'REVIEWER' then description else :d end,
+                    suggested_fix = case when text_source = 'REVIEWER' then suggested_fix else :e end
+                where id = :id""")
+                .param("t", truncate(t.title(), 300)).param("w", t.whyItMatters()).param("td", t.technicalDetails())
+                .param("d", t.whatHappened()).param("e", t.expectedBehaviour()).param("id", id).update();
+    }
+
+    /** Issues created before plain-language text existed (rewritten once at startup). */
+    public List<Long> idsWithoutTechnicalDetails() {
+        return jdbc.sql("select id from finding where technical_details is null order by id").query(Long.class).list();
+    }
+
     public void setAiExplanation(long id, Map<String, Object> explanation) {
         jdbc.sql("update finding set ai_explanation = cast(:x as jsonb), updated_at = now() where id = :id")
                 .param("x", json.write(explanation)).param("id", id).update();
@@ -373,7 +393,7 @@ public class FindingStore {
                 json.stringList(rs.getString("personas_affected")), rs.getInt("occurrences"), rs.getString("occurrence"), previous,
                 rs.getString("status"), duplicateOf, rs.getInt("revision"), rs.getInt("version"),
                 rs.getObject("created_at", OffsetDateTime.class), rs.getObject("updated_at", OffsetDateTime.class),
-                rs.getString("correlation_key"));
+                rs.getString("correlation_key"), rs.getString("technical_details"));
     }
 
     private static boolean notBlank(String s) {

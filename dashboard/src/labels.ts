@@ -5,7 +5,7 @@ export const REVIEW_STATUS: Record<string, { label: string; help: string }> = {
   REOPENED: { label: 'Reopened', help: 'Reviewed before and opened again; needs a new decision.' },
   ACCEPTED: { label: 'Accepted', help: 'Confirmed as a real issue. Not yet fixed.' },
   REJECTED: { label: 'Rejected', help: 'Not a real issue (false positive or not applicable).' },
-  NEEDS_REVISION: { label: 'Needs revision', help: 'The description or fix needs rewording before a decision.' },
+  NEEDS_REVISION: { label: 'Needs revision', help: 'The description or expected behaviour needs rewording before a decision.' },
   DUPLICATE: { label: 'Duplicate', help: 'Same problem as another issue in this test run.' },
   FIXED: { label: 'Fixed', help: 'The team verified that the problem is resolved.' },
 };

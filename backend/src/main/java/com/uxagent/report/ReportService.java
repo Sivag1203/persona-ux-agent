@@ -106,9 +106,12 @@ public class ReportService {
             h.append("<p><strong>Category:</strong> ").append(esc(f.category())).append(" · <strong>Rule:</strong> ").append(esc(f.ruleId()))
                     .append(f.wcagRefs().isEmpty() ? "" : " · <strong>WCAG:</strong> " + esc(String.join(", ", f.wcagRefs())))
                     .append(" · <strong>Personas:</strong> ").append(esc(String.join(", ", f.personasAffected()))).append("</p>");
-            h.append("<p><strong>What was observed:</strong><br>").append(esc(f.description()).replace("\n", "<br>")).append("</p>");
+            h.append("<p><strong>What happened:</strong> ").append(esc(f.description()).replace("\n", "<br>")).append("</p>");
             h.append("<p><strong>Why it matters:</strong> ").append(esc(f.userImpact())).append("</p>");
-            h.append("<p><strong>Suggested fix:</strong> ").append(esc(f.suggestedFix())).append("</p>");
+            h.append("<p><strong>Expected behaviour:</strong> ").append(esc(f.suggestedFix())).append("</p>");
+            if (f.technicalDetails() != null) {
+                h.append("<details><summary>Technical details</summary><pre>").append(esc(f.technicalDetails())).append("</pre></details>");
+            }
             if (f.aiExplanation() != null) {
                 h.append("<p><strong>AI explanation (inference):</strong> ").append(esc(String.valueOf(f.aiExplanation().get("explanation"))))
                         .append("</p>");

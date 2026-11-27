@@ -242,6 +242,8 @@ dl.facts { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 6px 
 dl.facts dt { color: var(--text-2); font-weight: 600; }
 dl.facts dd { margin: 0; overflow-wrap: anywhere; }
 details > summary { cursor: pointer; font-weight: 600; color: var(--text-2); }
+.tech-details { margin-top: 12px; }
+.tech-details pre { margin: 8px 0 0; padding: 10px 12px; white-space: pre-wrap; word-break: break-word; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; background: var(--surface-2, rgba(127, 127, 127, .08)); border: 1px solid var(--border); border-radius: 6px; color: var(--text); }
 .history { list-style: none; padding: 0; margin: 0; }
 .history li { padding: 8px 0; border-bottom: 1px solid var(--border); }
 .history li:last-child { border-bottom: 0; }

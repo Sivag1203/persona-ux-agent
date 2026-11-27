@@ -115,6 +115,21 @@ class AgentEndToEndTest {
     }
 
     @Test
+    void everyIssueHasPlainTextAndSeparateTechnicalDetails() {
+        List<Finding> all = new java.util.ArrayList<>(findings.list(evalA, null));
+        all.addAll(findings.list(evalB, null));
+        assertThat(all).isNotEmpty();
+        for (Finding f : all) {
+            for (String plain : List.of(f.title(), f.description(), f.userImpact(), f.suggestedFix())) {
+                assertThat(plain).as("%s %s", f.publicId(), f.ruleId()).isNotBlank()
+                        .doesNotContain("axe-core").doesNotContain("aria-").doesNotContain("WCAG").doesNotContain("[impatient")
+                        .doesNotContainIgnoringCase("discernible");
+            }
+            assertThat(f.technicalDetails()).as("%s technical details", f.publicId()).startsWith("Rule: ").contains("Observations (");
+        }
+    }
+
+    @Test
     void everyFindingIsBackedByStoredEvidenceAndSortedByPriority() {
         List<Finding> list = findings.list(evalA, null);
         assertThat(list).isNotEmpty();

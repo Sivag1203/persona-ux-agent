@@ -81,6 +81,8 @@ public class FindingAggregator {
         for (Group g : groups.values()) {
             FindingStore.NewFinding nf = build(evaluationId, g, runById, personasInEvaluation, appName);
             long id = findings.insertIfAbsent(nf);
+            findings.applyText(id, text(g.ruleId(), g.observations().stream().map(o -> toObs(o, runById.get(o.runId()).personaKey())).toList(),
+                    catalog.journey(g.journeyKey()).orElse(null), nf.wcagRefs()));
             // Same issue seen in an earlier run of the same application: mark as recurring and carry reviewer overrides,
             // so a rerun never silently replaces a human severity/priority decision with rule output.
             findings.previousOccurrence(nf.fingerprint(), nf.journeyKey(), appName, evaluationId).ifPresent(prev ->
@@ -137,22 +139,12 @@ public class FindingAggregator {
         String category;
         String severity;
         List<String> wcag;
-        String title;
-        String impact;
-        String fix;
-        String description;
         if (g.ruleId().startsWith("AXE:")) {
             Map<String, Object> d = first.data();
             boolean bestPractice = Boolean.TRUE.equals(d.get("bestPractice"));
             category = "ACCESSIBILITY";
             severity = RuleCatalog.severityForAxe(String.valueOf(d.get("impact")), bestPractice);
             wcag = FindingStore.list(d.get("wcag"));
-            title = String.valueOf(d.get("help")) + (bestPractice ? " (best practice)" : "");
-            impact = bestPractice ? "Best practice from axe-core; not a WCAG failure on its own."
-                    : "Fails an automated WCAG " + String.join(", ", wcag) + " check, which affects people using assistive technology or with low vision.";
-            fix = RuleCatalog.axeFix(String.valueOf(d.get("ruleId")), String.valueOf(d.get("helpUrl")));
-            description = "axe-core rule '" + d.get("ruleId") + "' (impact " + d.get("impact") + ") failed on " + String.join(", ", pages)
-                    + ". Affected element(s): " + String.join(", ", FindingStore.list(d.get("normalizedTargets"))) + ".";
         } else {
             RuleCatalog.Template tpl = RuleCatalog.template(g.ruleId());
             if (tpl == null) {
@@ -160,20 +152,12 @@ public class FindingAggregator {
                         "See evidence.", "Review the evidence.");
             }
             category = tpl.category();
-            severity = tpl.severity();
+            severity = escalate(g.ruleId(), tpl.severity(), obs);
             wcag = tpl.wcag();
-            String target = first.targetDescriptor() == null ? "" : first.targetDescriptor();
-            String fr11Title = first.data().get("check") != null && journey != null && journey.stateChecks() != null
-                    ? journey.stateChecks().stream().filter(c -> c.id().equals(first.data().get("check"))).map(c -> c.findingTitle())
-                            .findFirst().orElse("Unexpected resulting state")
-                    : String.valueOf(first.data().getOrDefault("title", "Observation"));
-            title = tpl.title().replace("{target}", target).replace("{page}", "'" + (first.pageKey() == null ? "?" : first.pageKey()) + "'")
-                    .replace("{journey}", journey == null ? g.journeyKey() : journey.name()).replace("{title}", fr11Title);
-            impact = tpl.userImpact();
-            fix = tpl.fix();
-            description = describe(obs, runById);
-            severity = escalate(g.ruleId(), severity, obs);
         }
+        // Tester-facing text (title, what happened, why it matters, expected behaviour, technical details).
+        IssueWriter.IssueText text = text(g.ruleId(), obs.stream().map(o -> toObs(o, runById.get(o.runId()).personaKey())).toList(),
+                journey, wcag);
         double confidence = confidence(tier, personas.size());
         boolean primary = journey != null && journey.primary();
         Set<String> milestonePages = journey == null ? Set.of() : journey.milestones().stream()
@@ -192,9 +176,32 @@ public class FindingAggregator {
         breakdown.put("pages", pages);
         double rounded = Math.round(score * 100) / 100.0;
         breakdown.put("suggestedPriority", suggestedPriority(rounded) + " (P0 ≥ 45, P1 ≥ 34, P2 ≥ 24, else P3)");
-        return new FindingStore.NewFinding(evaluationId, fingerprint(g), g.journeyKey(), pages.isEmpty() ? null : pages.get(0), title,
-                category, g.ruleId(), wcag, description, impact, fix, severity, suggestedPriority(rounded), rounded, breakdown,
-                confidence, tier, personas, obs.size(), FindingStore.correlationKey(appName, g.journeyKey(), fingerprint(g)));
+        return new FindingStore.NewFinding(evaluationId, fingerprint(g), g.journeyKey(), pages.isEmpty() ? null : pages.get(0),
+                text.title(), category, g.ruleId(), wcag, text.whatHappened(), text.whyItMatters(), text.expectedBehaviour(), severity,
+                suggestedPriority(rounded), rounded, breakdown, confidence, tier, personas, obs.size(),
+                FindingStore.correlationKey(appName, g.journeyKey(), fingerprint(g)));
+    }
+
+    /** Plain-language text for a group of evidence; also used to rewrite issues stored before this text existed. */
+    public static IssueWriter.IssueText text(String ruleId, List<IssueWriter.Obs> obs, JourneyDefinition journey, List<String> wcag) {
+        Map<String, Object> firstData = obs.isEmpty() || obs.get(0).data() == null ? Map.of() : obs.get(0).data();
+        String ruleTitle = firstData.get("check") != null && journey != null && journey.stateChecks() != null
+                ? journey.stateChecks().stream().filter(c -> c.id().equals(firstData.get("check"))).map(c -> c.findingTitle())
+                        .findFirst().orElse("Result differs from what was intended")
+                : firstData.get("title") == null ? null : String.valueOf(firstData.get("title"));
+        return IssueWriter.write(ruleId, obs, journey == null ? null : journey.name(), ruleTitle, wcag);
+    }
+
+    static IssueWriter.Obs toObs(Observation o, String personaKey) {
+        return new IssueWriter.Obs(o.type(), o.pageKey(), o.targetDescriptor(), o.summary(), o.data(), personaKey);
+    }
+
+    /** Text of a group for an existing finding, keeping the rule's WCAG references. */
+    public IssueWriter.IssueText textFor(FindingStore.Finding f, List<FindingStore.Evidence> evidence) {
+        JourneyDefinition journey = catalog.journey(f.journeyKey()).orElse(null);
+        List<IssueWriter.Obs> obs = evidence.stream()
+                .map(e -> new IssueWriter.Obs(e.type(), e.pageKey(), e.targetDescriptor(), e.summary(), e.data(), e.personaKey())).toList();
+        return text(f.ruleId(), obs, journey, f.wcagRefs());
     }
 
     static String escalate(String rule, String severity, List<Observation> obs) {
@@ -205,20 +212,6 @@ public class FindingAggregator {
             return "CRITICAL";
         }
         return severity;
-    }
-
-    private static String describe(List<Observation> obs, Map<UUID, Run> runById) {
-        List<String> lines = new ArrayList<>();
-        Set<String> seen = new LinkedHashSet<>();
-        for (Observation o : obs) {
-            if (seen.add(o.summary())) {
-                lines.add(o.summary() + " [" + runById.get(o.runId()).personaKey() + "]");
-            }
-            if (lines.size() >= 4) {
-                break;
-            }
-        }
-        return String.join("\n", lines) + (obs.size() > lines.size() ? "\n(" + obs.size() + " observations in total)" : "");
     }
 
     static double confidence(String tier, int personas) {

@@ -38,6 +38,15 @@ covered by automated tests against local servers).
 | Optional: dashboard accessibility scan | Done manually (axe-core in the in-app browser, both themes); not an automated test | see *Verification* |
 | Optional: onboarding | Partial: empty states and page leads explain each area; no guided tour | — |
 
+## Follow-up changes (2026-11-28, after the push)
+
+| Change | How |
+|---|---|
+| Sign out returned to nothing — the app stayed on screen | Sign-out now does a full page load to `/` (sign-in page, no previous user's data in memory). The "session expired" path uses a local flag, because clearing the query cache detached the query the page was observing |
+| Plain-language issue text for manual testers, all issue types | `IssueWriter` writes title, *What happened*, *Why it matters* and *Expected behaviour* from the recorded evidence (element HTML from axe-core, field names, messages, pages, personas); e.g. `<button class="banner-close">` → "the close button on the banner". *Suggested fix* is renamed *Expected behaviour* in the dashboard, PDF, Excel, HTML report, Jira issues and the AI prompt (the internal field name `suggestedFix` is kept) |
+| Technical details kept separately | New `technical_details` column (V7): rule, check, affected elements, pages, WCAG, personas, raw observations. Shown folded under the issue text, as its own Excel column, in PDF/HTML reports and as a code block in Jira |
+| Existing issues | Rewritten once at startup from their stored evidence (`IssueTextBackfill`); text a reviewer revised is kept. Detection, grouping, severity, priority, status and history are unchanged |
+
 ## Files changed in this phase
 
 - **Backend, new:** `auth/` (SecurityConfig, AuthController, UserService, LoginThrottle), `integration/jira/`
@@ -60,7 +69,7 @@ covered by automated tests against local servers).
 
 | Command / check | Outcome |
 |---|---|
-| `backend> mvnw test` (after the last code change) | **72 tests, 0 failures, 0 errors** — ActionValidatorTest 10, AgentEndToEndTest 11, AiGuidedModeTest 3, BackendApplicationTests 1, CatalogExternalAndReportTest 11, ErrorResponsesOverHttpTest 4, JiraExportTest 8, RulesUnitTest 15, SecurityAndReviewTest 9 |
+| `backend> mvnw test` (after the last code change) | **78 tests, 0 failures, 0 errors** — ActionValidatorTest 10, AgentEndToEndTest 12, AiGuidedModeTest 3, BackendApplicationTests 1, CatalogExternalAndReportTest 11, ErrorResponsesOverHttpTest 4, IssueWriterTest 5, JiraExportTest 8, RulesUnitTest 15, SecurityAndReviewTest 9 |
 | `dashboard> npx tsc -b --noEmit` | exit 0 |
 | `dashboard> npx vitest run` | **14 tests passed** (2 files) |
 | `docker compose -p uxagent-final up -d --build` (fresh volumes, earlier in this phase) | all 4 services healthy in 208 s; first administrator created from env |

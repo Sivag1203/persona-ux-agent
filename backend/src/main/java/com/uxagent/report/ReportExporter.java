@@ -152,7 +152,10 @@ public class ReportExporter {
                     font(9, false, Color.DARK_GRAY)));
             labelled(doc, "What happened", f.description());
             labelled(doc, "Why it matters", f.userImpact());
-            labelled(doc, "Suggested fix", f.suggestedFix());
+            labelled(doc, "Expected behaviour", f.suggestedFix());
+            if (f.technicalDetails() != null) {
+                labelled(doc, "Technical details", f.technicalDetails());
+            }
             var evidence = findings.evidence(f.id());
             StringBuilder refs = new StringBuilder();
             evidence.stream().limit(8).forEach(ev -> refs.append(ev.personaKey()).append(" step ").append(ev.stepSeq() == null ? "—" : ev.stepSeq())
@@ -271,8 +274,8 @@ public class ReportExporter {
 
             String[] cols = { "Finding ID", "Title", "Category", "Severity", "Suggested severity", "Priority", "Suggested priority", "Review status",
                     "Personas", "Journey", "Page", "WCAG", "Evidence type", "Confidence", "Occurrences", "Recurring", "What happened", "Why it matters",
-                    "Suggested fix", "Evidence references", "Jira issue", "Created" };
-            int[] widths = { 12, 45, 18, 11, 11, 9, 9, 15, 30, 14, 14, 12, 13, 11, 11, 10, 60, 50, 50, 40, 12, 17 };
+                    "Expected behaviour", "Technical details", "Evidence references", "Jira issue", "Created" };
+            int[] widths = { 12, 45, 18, 11, 11, 9, 9, 15, 30, 14, 14, 12, 13, 11, 11, 10, 60, 50, 50, 60, 40, 12, 17 };
             SXSSFSheet fs = wb.createSheet("Findings");
             header(fs, cols, widths, header);
             int rowNo = 1;
@@ -283,7 +286,7 @@ public class ReportExporter {
                 Object[] v = { f.publicId(), f.title(), f.category(), cap(f.severity()), cap(f.suggestedSeverity()), f.priority(), f.suggestedPriority(),
                         statusLabel(f.status()), String.join(", ", f.personasAffected()), f.journeyKey(), nz(f.pageKey()), String.join(", ", f.wcagRefs()),
                         tier(f.evidenceTier()), f.confidence(), f.occurrences(), "RECURRING".equals(f.occurrence()) ? "Yes" : "No", f.description(),
-                        f.userImpact(), f.suggestedFix(), refs, jiraKey(f), f.createdAt() };
+                        f.userImpact(), f.suggestedFix(), nz(f.technicalDetails()), refs, jiraKey(f), f.createdAt() };
                 for (int c = 0; c < v.length; c++) {
                     if (v[c] instanceof Number n) {
                         r.createCell(c).setCellValue(n.doubleValue());

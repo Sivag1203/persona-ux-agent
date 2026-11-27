@@ -17,13 +17,29 @@ export const useAuth = () => useContext(AuthContext);
 export function AuthGate({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const me = useQuery({ queryKey: ['me'], queryFn: api.me, retry: false, staleTime: 60_000 });
+  // A local flag, not only the query cache: clearing the cache detaches the query this component observes, so a cache
+  // update alone did not re-render and the app stayed on screen after the session ended.
+  const [sessionEnded, setSessionEnded] = useState(false);
 
   useEffect(() => {
-    const onSignedOut = () => qc.setQueryData(['me'], null);
+    const onSignedOut = () => {
+      setSessionEnded(true);
+      qc.setQueryData(['me'], null);
+    };
     window.addEventListener(SIGNED_OUT_EVENT, onSignedOut);
     return () => window.removeEventListener(SIGNED_OUT_EVENT, onSignedOut);
   }, [qc]);
 
+  if (sessionEnded) {
+    return (
+      <LoginPage
+        onSignedIn={(u) => {
+          qc.setQueryData(['me'], u);
+          setSessionEnded(false);
+        }}
+      />
+    );
+  }
   if (me.isPending) {
     return (
       <p className="muted" role="status" style={{ padding: 24 }}>
@@ -41,9 +57,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
     signOut: async () => {
       try {
         await api.logout();
+      } catch {
+        // The session may already be gone; the sign-in page is shown either way.
       } finally {
         qc.clear();
-        qc.setQueryData(['me'], null);
+        // Full page load to the start page: shows the sign-in page and leaves no previous user's data in memory.
+        window.location.replace('/');
       }
     },
   };

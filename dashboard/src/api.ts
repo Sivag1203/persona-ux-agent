@@ -50,7 +50,9 @@ export interface Replay { run: Run; persona: Persona; journey: Journey; steps: S
 export interface Finding {
   id: number; publicId: string; evaluationId: string; fingerprint: string; journeyKey: string; pageKey: string | null;
   title: string; category: string; ruleId: string; wcagRefs: string[]; description: string; userImpact: string;
+  /** Shown as "Expected behaviour" (field name kept for API compatibility). */
   suggestedFix: string; textSource: string; aiExplanation: Record<string, unknown> | null;
+  technicalDetails: string | null;
   severity: string; suggestedSeverity: string; severityOverridden: boolean;
   priority: string; suggestedPriority: string; priorityOverridden: boolean; priorityScore: number;
   scoreBreakdown: Record<string, unknown>; confidence: number; evidenceTier: string; personasAffected: string[];
